@@ -6,7 +6,11 @@
 //      memory edit, conversation log — with no key and no network.
 //   2. Live layer (runs only when MEKO_API_KEY is set): the same flow
 //      against the real Meko datapack, with a unique marker per run, and
-//      cleanup that deletes the test-only memory and conversation it made.
+//      cleanup that deletes the test-only memory (verified gone by a
+//      re-list) and requests deletion of the conversations it made.
+//      conversation_delete reports success but Meko may keep listing
+//      the conversation afterwards, so the cleanup re-lists and reports
+//      leftovers instead of assuming the delete worked.
 //      The 12 seeded demo memories are left in place.
 'use strict';
 
@@ -368,6 +372,11 @@ test('live happy path against real Meko', { skip: !LIVE_KEY }, async (t) => {
   // Cleanup: delete the test-only memory and conversation, plus any
   // auto-extracted note Meko wrote from the sent reply turn (it carries
   // the run marker in its text and no `kind` in its metadata).
+  // Memories are verified deleted below (re-list must not show them).
+  // Conversations are NOT assumed deleted: conversation_delete returns
+  // {"status":"deleted"} but Meko keeps listing the conversation
+  // afterwards (known Meko limit), so the cleanup re-lists and reports
+  // leftovers instead of claiming success.
   const { createMekoClient } = require('../server/lib/meko');
   const meko = createMekoClient({ apiKey: LIVE_KEY, datapackId: process.env.MEKO_DATAPACK_ID || null });
   await meko.deleteMemory(memoryId, ticket.conversationId);
@@ -379,6 +388,18 @@ test('live happy path against real Meko', { skip: !LIVE_KEY }, async (t) => {
       console.log('live happy path: deleted auto-extracted note ' + m.id);
     }
   }
+  const afterMemories = await meko.getAllMemoriesEnriched({ page: 1, pageSize: 100, promoted: false, conversationId: conv.id });
+  const memoryStillThere = afterMemories.memories.some((m) => m.id === memoryId || (m.text && m.text.includes(marker)));
+  console.log('live happy path: test memory verified deleted: ' + !memoryStillThere);
+  assert.equal(memoryStillThere, false, 'test memory must be gone after cleanup');
   await meko.deleteConversation(ticket.conversationId);
   await meko.deleteConversation(conv.id);
+  try {
+    const remaining = await meko.listConversations(100);
+    const remainingIds = (remaining?.conversations || remaining || []).map((c) => c.id || c.conversation_id).filter(Boolean);
+    const leftoverConvs = [ticket.conversationId, conv.id].filter((id) => remainingIds.includes(id));
+    console.log('live happy path: conversations requested for delete: ' + [ticket.conversationId, conv.id].join(', ') + '; still listed afterwards: ' + (leftoverConvs.length ? leftoverConvs.join(', ') : 'none'));
+  } catch (err) {
+    console.log('live happy path: could not re-list conversations after cleanup: ' + err.message);
+  }
 });

@@ -194,8 +194,12 @@ textarea { resize: vertical; }
 .draft-state.ok { color: var(--good); }
 
 /* --- Trace spine ------------------------------------------------------ */
+/* The one motion moment in the design system: spine nodes draw in
+   sequence, 200ms apart. Fully disabled under prefers-reduced-motion
+   (see the reduced-motion block at the end of this file). */
 .spine { list-style: none; margin: var(--space-3) 0 0; padding: 0 0 0 6px; }
-.spine li { position: relative; padding: 0 0 var(--space-3) 28px; border-left: 2px solid var(--line); margin-left: 5px; }
+.spine li { position: relative; padding: 0 0 var(--space-3) 28px; border-left: 2px solid var(--line); margin-left: 5px; animation: spine-in 300ms ease both; animation-delay: calc(var(--spine-i, 0) * 200ms); }
+@keyframes spine-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
 .spine li:last-child { padding-bottom: 0; }
 .spine li::before {
   content: ""; position: absolute; left: -7px; top: 4px; width: 12px; height: 12px;
@@ -212,6 +216,8 @@ textarea { resize: vertical; }
 .spine-empty { color: var(--ink-soft); }
 .conversation-log { margin-top: var(--space-3); background: var(--surface-warm); border-radius: var(--radius-card); padding: var(--space-3); }
 .conversation-log h4 { margin: 0 0 var(--space-2); font-size: 15px; }
+.conversation-log-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin-bottom: var(--space-2); }
+.conversation-log-head h4 { margin: 0; }
 .conversation-turn { margin-bottom: var(--space-2); }
 .conversation-turn dt { font-weight: 600; }
 .conversation-turn dd { margin: 0 0 var(--space-1); color: var(--ink-soft); overflow-wrap: anywhere; }
@@ -276,5 +282,6 @@ textarea { resize: vertical; }
 /* --- Reduced motion --------------------------------------------------- */
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; }
+  .spine li { animation: none; }
   .ticket-stamp { transform: none; }
 }

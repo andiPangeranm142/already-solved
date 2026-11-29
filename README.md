@@ -39,7 +39,14 @@ npm test        # unit + adapter (mock Meko) + happy path (mock Meko)
 npm run qa      # Playwright end-to-end against live Meko, desktop + 390px
 ```
 
-`npm test` includes a live happy-path test that runs only when `MEKO_API_KEY` is set; it uses a unique marker per run and deletes the test-only memory and conversation it creates. The QA script does the same cleanup. After either run, the datapack holds only the 12 demo memories plus resolutions you stored yourself.
+`npm test` includes a live happy-path test that runs only when `MEKO_API_KEY` is set; it uses a unique marker per run and deletes the test-only memory it creates (verified gone by a re-list). The QA script and the live-E2E script do the same cleanup. After either run, the datapack holds only the 12 demo memories plus resolutions you stored yourself. Conversation cleanup is best-effort only: `conversation_delete` reports success but Meko keeps listing deleted conversations (see Honest limits).
+
+If your Meko key lives in a multi-line note rather than as a bare token, extract the token first — exporting the whole note breaks the `Authorization` header:
+
+```bash
+MEKO_API_KEY=$(grep -o 'mko_tkn_[A-Za-z0-9]*' "$KEY_FILE")
+MEKO_API_KEY=$MEKO_API_KEY npm test
+```
 
 ## API
 
@@ -84,7 +91,8 @@ Meko is the memory layer: every memory, conversation, and trace lives in the `me
 - **Meko free tier.** Demo and judging traffic fit the free tier (1,000 conversation turns). Very heavy use would need a paid tier; nothing in the product buys one.
 - **Search quality is Meko's.** Relevance scores come from Meko's hybrid search. A low score (under ~0.20) means "read the fix before trusting it"; the UI says so on the match card.
 - **Promote is one-way and permanent.** `memory_promote` moves a memory out of the agent store into the knowledge base and evicts it from regular memory. Promoted memories stay listed (marked "Promoted") but no longer appear in `memory_search` results — and they cannot be deleted afterwards: `memory_delete_by_id` returns `memory_is_promoted`, and `knowledgebase_delete_document` does not find them. Only promote a memory you are sure about.
-- **Conversation turns arrive late.** Meko writes conversation messages asynchronously. Right after a reply is sent, the conversation log can be empty; the turn shows up after roughly 30 seconds. The desk says so when the log is empty rather than pretending the turn was lost.
+- **Conversation turns arrive late.** Meko writes conversation messages asynchronously. Right after a reply is sent, the conversation log can be empty; the turn shows up after roughly 30 seconds. The desk polls the log every 5 seconds for up to 45 seconds (with a visible waiting state and a Refresh button) rather than pretending the turn was lost.
+- **Deleting a conversation is unreliable.** `conversation_delete` returns `{"status":"deleted"}` but Meko keeps listing the conversation afterwards — observed 10+ minutes after successful deletes. This is Meko-side behavior, not a bug in this desk. Test and QA cleanup therefore verifies only that test *memories* are gone (by re-listing) and reports leftover conversations instead of claiming they were deleted. Leftover test conversations are empty trace records; they do not affect the product.
 - **Handle time starts at intake.** Minutes saved is measured from the moment the ticket is opened to the moment it is resolved, against a 7-minute baseline. A ticket left open for hours shows zero minutes saved, not a negative number.
-- **Meko writes its own notes too.** Every `conversation_add_message` turn makes Meko auto-extract a short summary memory from the conversation. Those notes carry no fix, so the desk keeps them out of the past-fix list and the memory list (only stored resolutions, `kind: 'resolution'`, are shown there). They still count in the raw "Memories in Meko" total on the dashboard, because that number is Meko's own count.
+- **Meko writes its own notes too.** Every `conversation_add_message` turn makes Meko auto-extract a short summary memory from the conversation. Those notes carry no fix, so the desk keeps them out of the past-fix list and the memory list (only stored resolutions, `kind: 'resolution'`, are shown there). They still count in the dashboard total, labelled "Memories in Meko (including Meko's auto notes)", because that number is Meko's own raw count.
 - **No real customer data.** The 12 seeded resolutions are invented demo cases, labelled as such. They exist so the loop can be shown without a real support history.

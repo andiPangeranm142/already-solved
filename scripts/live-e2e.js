@@ -3,8 +3,11 @@
 // http://localhost:3000): create a ticket matching a seeded demo issue,
 // search memory, apply the fix, edit the draft, send the reply, resolve,
 // verify the new memory is stored, then read the dashboard numbers.
-// Cleans up after itself: deletes the resolution memory it created and
-// the ticket it made (local data only). The seeded demo memories stay.
+// Cleans up after itself: deletes the resolution memory it created
+// (verified gone by a re-list) and requests deletion of the test
+// conversations, then re-lists and reports any conversations Meko keeps
+// listing (conversation_delete is unreliable — known Meko limit).
+// The seeded demo memories stay.
 // Usage: MEKO_API_KEY is not needed here (the server holds it).
 //   node scripts/live-e2e.js [baseUrl]
 // Prints ids, scores and metrics. Never prints the API key.
@@ -106,11 +109,13 @@ async function api(path, options) {
   const findsNew = secondSearch.matches.some((m) => m.memoryId === memoryId);
   console.log('second ticket finds the new memory: ' + findsNew + ' (' + secondSearch.matches.length + ' matches)');
 
-  // Cleanup: delete the resolution memory and both test tickets' Meko
-  // conversations are left (conversations are cheap trace records); the
-  // test memory itself is removed so the datapack keeps only demo data
-  // plus real resolutions. Meko also auto-extracts a short note from the
-  // sent reply turn; it carries the run marker, so it is deleted too.
+  // Cleanup: delete the resolution memory (verified gone by a re-list
+  // below) and request deletion of the test conversations. Meko also
+  // auto-extracts a short note from the sent reply turn; it carries the
+  // run marker, so it is deleted too. conversation_delete is NOT assumed
+  // to work: it returns {"status":"deleted"} but Meko keeps listing the
+  // conversation afterwards, so the cleanup re-lists and reports
+  // leftovers (known Meko limit) instead of claiming success.
   const { createMekoClient } = require('../server/lib/meko');
   const key = process.env.MEKO_API_KEY;
   if (key) {
@@ -125,9 +130,21 @@ async function api(path, options) {
         console.log('cleanup: deleted auto-extracted note ' + m.id);
       }
     }
+    const afterMemories = await meko.getAllMemoriesEnriched({ page: 1, pageSize: 100, promoted: false, conversationId: conv.id });
+    const memoryStillThere = afterMemories.memories.some((m) => m.id === memoryId || (m.text && m.text.includes(MARKER)));
+    console.log('cleanup: test memory verified deleted: ' + !memoryStillThere);
+    if (memoryStillThere) throw new Error('FAIL: test memory still listed after delete.');
     await meko.deleteConversation(ticket.conversationId);
     await meko.deleteConversation(second.ticket.conversationId);
     await meko.deleteConversation(conv.id);
+    try {
+      const remaining = await meko.listConversations(100);
+      const remainingIds = (remaining?.conversations || remaining || []).map((c) => c.id || c.conversation_id).filter(Boolean);
+      const leftoverConvs = [ticket.conversationId, second.ticket.conversationId, conv.id].filter((id) => remainingIds.includes(id));
+      console.log('cleanup: conversations requested for delete: ' + [ticket.conversationId, second.ticket.conversationId, conv.id].join(', ') + '; still listed afterwards: ' + (leftoverConvs.length ? leftoverConvs.join(', ') : 'none'));
+    } catch (err) {
+      console.log('cleanup: could not re-list conversations after cleanup: ' + err.message);
+    }
   } else {
     console.log('cleanup: MEKO_API_KEY not set in this shell, test memory ' + memoryId + ' left in place — delete it manually.');
   }

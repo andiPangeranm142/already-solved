@@ -175,6 +175,16 @@ async function housekeepingConversation() {
   return conv.id;
 }
 
+// --- Memories list cache (F5) ----------------------------------------------
+// The enriched memories list is slow (~6s) because Meko answers each
+// per-row get_by_id call slowly; parallelising further does not help.
+// Cache the finished list for 60s and invalidate it whenever a memory
+// is stored, promoted, corrected, or seeded. The manual Refresh button
+// bypasses the cache with ?refresh=1.
+const MEMORIES_CACHE_TTL_MS = 60 * 1000;
+let memoriesCache = { at: 0, body: null };
+function invalidateMemoriesCache() { memoriesCache = { at: 0, body: null }; }
+
 // --- Route handlers ---------------------------------------------------------
 
 async function handleHealth() {
@@ -397,6 +407,7 @@ async function handleResolve(id, body) {
   });
   traceStep(ticket, 'resolution-stored', 'Resolution stored in Meko as a new memory' + (fromMemory ? ' (solved from memory; ' + minutesSaved + ' min saved).' : ' (solved fresh).'), memoryId);
   store.saveTicket(ticket);
+  invalidateMemoriesCache();
   return { ticket, metrics: computeMetrics(store.readSessions()) };
 }
 
@@ -412,6 +423,7 @@ async function handlePromote(id) {
   ticket.promoted = true;
   traceStep(ticket, 'memory-promoted', 'Memory promoted to the datapack knowledge base for the whole team.', ticket.resolution.memoryId);
   store.saveTicket(ticket);
+  invalidateMemoriesCache();
   return { ticket };
 }
 
@@ -428,7 +440,10 @@ async function handleListConversations() {
   return { conversations: list?.conversations || list || [] };
 }
 
-async function handleListMemories() {
+async function handleListMemories(forceRefresh) {
+  if (!forceRefresh && memoriesCache.body && Date.now() - memoriesCache.at < MEMORIES_CACHE_TTL_MS) {
+    return memoriesCache.body;
+  }
   const conversationId = await housekeepingConversation();
   // Enriched: get_all rows carry no metadata, so each row is read back
   // for its metadata (demo label, seed ticket, customer) and full text.
@@ -439,14 +454,24 @@ async function handleListMemories() {
   const memories = [
     ...regular.memories.map((m) => ({ ...m, promoted: false, trace: parseMemoryText(m.text) })),
     ...promoted.memories.map((m) => ({ ...m, promoted: true, trace: parseMemoryText(m.text) })),
-  ].filter(isResolutionMemory);
-  return { memories, total: memories.length, rawTotal: regular.total + promoted.total, regularTotal: regular.total, promotedTotal: promoted.total };
+  ]
+    .filter(isResolutionMemory)
+    // A stored resolution always carries a fix; rows whose trace has no
+    // fix are not resolutions. This hides the undeletable PROBE4 probe
+    // memory (metadata {}, text "PROBE4 CORRECTED TEXT") from the list.
+    // Search already excludes promoted memories, so only the list needs
+    // this rule.
+    .filter((m) => m.trace && m.trace.fix);
+  const body = { memories, total: memories.length, rawTotal: regular.total + promoted.total, regularTotal: regular.total, promotedTotal: promoted.total };
+  memoriesCache = { at: Date.now(), body };
+  return body;
 }
 
 async function handleUpdateMemory(id, body) {
   requireFields(body, ['text']);
   const conv = await meko.createConversation('memory correction', { memoryId: id });
   await meko.updateMemory(id, body.text.trim(), conv.id);
+  invalidateMemoriesCache();
   // Record the correction on the owning ticket's trace when one exists.
   const owner = store.listTickets().find((t) => t.resolution && t.resolution.memoryId === id);
   if (owner) {
@@ -510,6 +535,7 @@ async function handleSeedDemo() {
     });
     created.push({ seedTicket: seed.seedTicket, memoryId: id });
   }
+  if (created.length > 0) invalidateMemoriesCache();
   return { created, skipped, total: SEED_TICKETS.length };
 }
 
@@ -550,7 +576,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'POST' && parts[1] === 'tickets' && parts[3] === 'promote') return sendJson(res, 200, await handlePromote(parts[2]));
     if (req.method === 'GET' && parts[1] === 'tickets' && parts[3] === 'conversation') return sendJson(res, 200, await handleGetConversation(parts[2]));
     if (req.method === 'GET' && url.pathname === '/api/conversations') return sendJson(res, 200, await handleListConversations());
-    if (req.method === 'GET' && url.pathname === '/api/memories') return sendJson(res, 200, await handleListMemories());
+    if (req.method === 'GET' && url.pathname === '/api/memories') return sendJson(res, 200, await handleListMemories(url.searchParams.get('refresh') === '1'));
     if (req.method === 'PATCH' && parts[1] === 'memories' && parts[2]) return sendJson(res, 200, await handleUpdateMemory(parts[2], await readBody(req)));
     if (req.method === 'GET' && url.pathname === '/api/metrics') return sendJson(res, 200, await handleMetrics());
     if (req.method === 'POST' && url.pathname === '/api/seed-demo') return sendJson(res, 200, await handleSeedDemo());

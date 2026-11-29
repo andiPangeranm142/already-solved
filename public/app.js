@@ -187,6 +187,7 @@ function renderTicketDetail() {
   renderDraft(t);
   renderResolveForm(t);
   renderTrace(t);
+  stopConversationPolling();
   $('conversationLog').hidden = true;
   $('conversationBtn').textContent = 'Conversation log';
 }
@@ -260,12 +261,12 @@ function renderTrace(t) {
     spine.innerHTML = '<li><p class="spine-empty">No trace yet. The trace appears as the agent works.</p></li>';
     return;
   }
-  spine.innerHTML = trace.map((s) => {
+  spine.innerHTML = trace.map((s, i) => {
     const cls = s.step === 'memory-search' || s.step === 'fix-applied' ? 'memory'
       : s.step === 'resolution-stored' || s.step === 'memory-promoted' ? 'stored'
       : s.step === 'conversation-failed' ? 'failed' : '';
     const label = TRACE_LABELS[s.step] || s.step;
-    return '<li class="' + cls + '">' +
+    return '<li class="' + cls + '" style="--spine-i:' + i + '">' +
       '<p class="spine-step">' + escapeHtml(label) + ' <span class="spine-time">' + escapeHtml(formatTime(s.at)) + '</span></p>' +
       '<p class="spine-detail">' + escapeHtml(s.detail) + (s.mekoId ? ' <code>' + escapeHtml(s.mekoId) + '</code>' : '') + '</p>' +
       '</li>';
@@ -410,36 +411,121 @@ async function promoteTicket() {
   }
 }
 
+// --- Conversation log -------------------------------------------------------
+// Meko writes a sent turn asynchronously (~25-35s), so opening the log
+// right after sending shows an empty log on the first fetch. The log
+// therefore polls every 5s (max 45s) until the turn appears, with a
+// visible waiting state and a manual Refresh button. Polling stops when
+// the log is closed or the ticket changes.
+let convPollTimer = null;
+let convPollStartedAt = 0;
+
+function stopConversationPolling() {
+  if (convPollTimer) { clearTimeout(convPollTimer); convPollTimer = null; }
+}
+
+async function fetchConversationMessages(ticketId) {
+  const data = await api('/api/tickets/' + encodeURIComponent(ticketId) + '/conversation');
+  return data.messages || [];
+}
+
+function renderConversationTurns(messages) {
+  return messages.map((m) => {
+    const input = m.input || m.user || '';
+    const output = m.output || m.assistant || '';
+    const reasoning = m.reasoning || '';
+    return '<dl class="conversation-turn">' +
+      '<dt>Customer</dt><dd>' + escapeHtml(input) + '</dd>' +
+      '<dt>Agent</dt><dd>' + escapeHtml(output) + '</dd>' +
+      (reasoning ? '<dt>Why</dt><dd class="reasoning">' + escapeHtml(reasoning) + '</dd>' : '') +
+      '</dl>';
+  }).join('');
+}
+
+function renderConversationLog(messages, waiting) {
+  const log = $('conversationLog');
+  let body = '<div class="conversation-log-head"><h4>Conversation log</h4>' +
+    '<button class="btn btn-secondary btn-small" type="button" data-action="refresh-conversation">Refresh</button></div>';
+  if (messages.length > 0) {
+    body += renderConversationTurns(messages);
+  } else if (waiting) {
+    body += '<p class="spine-empty" id="conversationWaiting">Waiting for Meko to write the turn… Meko writes conversation turns in the background, so a turn can take about 30 seconds to show up here. This log checks again every 5 seconds for up to 45 seconds.</p>';
+  } else {
+    body += '<p class="spine-empty">No messages in this ticket’s Meko conversation yet. Messages appear when a reply is sent — Meko writes them in the background, so a turn can take about 30 seconds to show up here. Press Refresh to check again.</p>';
+  }
+  log.innerHTML = body;
+}
+
+function renderConversationError(err) {
+  $('conversationLog').innerHTML = '<h4>Conversation log</h4><p class="spine-error">Could not load the conversation: ' + escapeHtml(err.message) + ' ' + escapeHtml(err.recovery || '') + '</p>';
+}
+
+// Poll until the sent turn appears (max 45s from the first poll). The
+// first tick runs 5s after the log opened empty; each tick re-reads the
+// conversation and stops as soon as a message is there.
+function scheduleConversationPoll(ticketId) {
+  stopConversationPolling();
+  convPollStartedAt = Date.now();
+  const tick = async () => {
+    convPollTimer = null;
+    if ($('conversationLog').hidden) return;
+    try {
+      const messages = await fetchConversationMessages(ticketId);
+      if ($('conversationLog').hidden) return;
+      if (messages.length > 0) { renderConversationLog(messages, false); return; }
+    } catch (err) {
+      renderConversationError(err);
+      return;
+    }
+    if (Date.now() - convPollStartedAt < 45000) {
+      renderConversationLog([], true);
+      convPollTimer = setTimeout(tick, 5000);
+    } else {
+      // Poll cap reached: the turn may still be on its way. Leave the
+      // log open with the Refresh button so the agent can check again.
+      renderConversationLog([], false);
+    }
+  };
+  convPollTimer = setTimeout(tick, 5000);
+}
+
+async function refreshConversationLog() {
+  const t = state.selectedTicket;
+  if (!t) return;
+  stopConversationPolling();
+  try {
+    const messages = await fetchConversationMessages(t.id);
+    if (messages.length > 0) {
+      renderConversationLog(messages, false);
+    } else {
+      renderConversationLog([], true);
+      scheduleConversationPoll(t.id);
+    }
+  } catch (err) {
+    renderConversationError(err);
+  }
+}
+
 async function toggleConversationLog() {
   const t = state.selectedTicket;
   if (!t) return;
   const log = $('conversationLog');
   const btn = $('conversationBtn');
-  if (!log.hidden) { log.hidden = true; btn.textContent = 'Conversation log'; return; }
+  if (!log.hidden) { stopConversationPolling(); log.hidden = true; btn.textContent = 'Conversation log'; return; }
   btn.disabled = true;
   btn.textContent = 'Loading…';
+  log.hidden = false;
   try {
-    const data = await api('/api/tickets/' + encodeURIComponent(t.id) + '/conversation');
-    const messages = data.messages || [];
-    if (messages.length === 0) {
-      log.innerHTML = '<h4>Conversation log</h4><p class="spine-empty">No messages in this ticket’s Meko conversation yet. Messages appear when a reply is sent — Meko writes them in the background, so a turn can take about 30 seconds to show up here.</p>';
+    const messages = await fetchConversationMessages(t.id);
+    if (messages.length > 0) {
+      renderConversationLog(messages, false);
     } else {
-      log.innerHTML = '<h4>Conversation log</h4>' + messages.map((m) => {
-        const input = m.input || m.user || '';
-        const output = m.output || m.assistant || '';
-        const reasoning = m.reasoning || '';
-        return '<dl class="conversation-turn">' +
-          '<dt>Customer</dt><dd>' + escapeHtml(input) + '</dd>' +
-          '<dt>Agent</dt><dd>' + escapeHtml(output) + '</dd>' +
-          (reasoning ? '<dt>Why</dt><dd class="reasoning">' + escapeHtml(reasoning) + '</dd>' : '') +
-          '</dl>';
-      }).join('');
+      renderConversationLog([], true);
+      scheduleConversationPoll(t.id);
     }
-    log.hidden = false;
     btn.textContent = 'Hide conversation log';
   } catch (err) {
-    log.innerHTML = '<h4>Conversation log</h4><p class="spine-error">Could not load the conversation: ' + escapeHtml(err.message) + ' ' + escapeHtml(err.recovery || '') + '</p>';
-    log.hidden = false;
+    renderConversationError(err);
     btn.textContent = 'Hide conversation log';
   } finally {
     btn.disabled = false;
@@ -493,11 +579,13 @@ function renderMetrics(data) {
 
 // --- Memories -----------------------------------------------------------------
 
-async function loadMemories() {
+// forceRefresh=true bypasses the server-side 60s list cache (the manual
+// Refresh button); a plain view switch reads the cache when it is fresh.
+async function loadMemories(forceRefresh) {
   const box = $('memoriesList');
   box.innerHTML = '<p class="list-loading">Loading memories…</p>';
   try {
-    const data = await api('/api/memories');
+    const data = await api('/api/memories' + (forceRefresh ? '?refresh=1' : ''));
     state.memories = data.memories || [];
     renderMemories();
     const total = data.rawTotal != null ? data.rawTotal : data.total;
@@ -662,6 +750,7 @@ document.addEventListener('click', (event) => {
   const action = target.dataset.action;
   if (action === 'reload-tickets') loadTickets();
   if (action === 'reload-memories') loadMemories();
+  if (action === 'refresh-conversation') refreshConversationLog();
   if (action === 'search-again') runSearch();
   if (action === 'apply') applyMatch(target.dataset.memoryId, target);
   if (action === 'open-memory') openMemoryDialog(target.dataset.memoryId);
@@ -679,7 +768,7 @@ $('resolveBtn').addEventListener('click', resolveTicket);
 $('promoteBtn').addEventListener('click', promoteTicket);
 $('conversationBtn').addEventListener('click', toggleConversationLog);
 $('seedBtn').addEventListener('click', seedDemo);
-$('refreshMemoriesBtn').addEventListener('click', loadMemories);
+$('refreshMemoriesBtn').addEventListener('click', () => loadMemories(true));
 $('saveMemoryBtn').addEventListener('click', saveMemoryCorrection);
 $('closeMemoryBtn').addEventListener('click', () => { $('memoryDialog').hidden = true; });
 $('memoryDialog').addEventListener('click', (event) => { if (event.target === $('memoryDialog')) $('memoryDialog').hidden = true; });

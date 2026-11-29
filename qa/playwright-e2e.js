@@ -1,8 +1,10 @@
 // Playwright end-to-end QA — already-solved
 // Desktop (1280px) + mobile (390px) against the real server and live Meko.
 // Checks: full UI flow (seed -> new ticket -> search -> apply -> send ->
-// resolve -> dashboard moves), documentElement.scrollWidth == 390 at the
-// 390px viewport, zero console errors, screenshots to qa/screenshots/.
+// resolve -> dashboard moves), conversation-log polling + Refresh (F1),
+// PROBE4 hidden from the memories list (F2), memories-list cache timing
+// (F5), documentElement.scrollWidth == 390 at the 390px viewport, zero
+// console errors, screenshots to qa/screenshots/.
 // Cleans up the test resolution memory it creates; the seeded demo
 // memories stay.
 //
@@ -176,6 +178,28 @@ async function main() {
     await page.click('#sendReplyBtn');
     await waitFor(async () => (await page.textContent('#draftNote') || '').includes('Reply sent'), 15000, 'reply sent note');
     check('desktop: reply sent and logged', true);
+
+    // F1: open the conversation log IMMEDIATELY after sending. Meko
+    // writes the turn asynchronously, so the log must show the waiting
+    // state and then the turn via polling — without any manual re-toggle.
+    const logOpenedAt = Date.now();
+    await page.click('#conversationBtn');
+    await page.waitForSelector('#conversationLog:not([hidden])', { timeout: 5000 });
+    let waitingSeen = false;
+    try {
+      await page.waitForSelector('#conversationWaiting', { timeout: 8000 });
+      waitingSeen = true;
+    } catch { /* the turn may already be there from the first fetch */ }
+    await waitFor(async () => (await page.locator('.conversation-turn').count()) >= 1, 60000, 'conversation turn appears via polling');
+    const logTurnSeconds = ((Date.now() - logOpenedAt) / 1000).toFixed(1);
+    check('desktop: conversation log polls the turn in (F1)', true, 'turn appeared ' + logTurnSeconds + 's after opening the log; waiting state seen: ' + waitingSeen);
+    console.log('F1 polling: turn appeared after ' + logTurnSeconds + 's (waiting state seen: ' + waitingSeen + ')');
+    // The Refresh button re-reads the log on demand.
+    await page.click('[data-action="refresh-conversation"]');
+    await waitFor(async () => (await page.locator('.conversation-turn').count()) >= 1, 15000, 'refresh keeps the turn visible');
+    check('desktop: conversation log Refresh button works (F1)', true);
+    await page.click('#conversationBtn'); // hide the log again
+
     const fixValue = await page.inputValue('#resolveFix');
     check('desktop: resolve form prefilled from the applied fix', fixValue.includes('SameSite'), fixValue.slice(0, 60));
     await page.click('#resolveBtn');
@@ -193,12 +217,39 @@ async function main() {
     check('desktop: dashboard reuse rate moves after a memory resolve', reuseRate.trim() !== '0%' && reuseRate.trim() !== '—', 'reuseRate=' + reuseRate.trim() + ' memoryResolved=' + memoryResolved.trim());
     await page.screenshot({ path: path.join(SHOTS, 'desktop-dashboard.png') });
 
-    // Memories list shows the new resolution.
+    // Memories list shows the new resolution (first visit: cold cache,
+    // slow Meko enrichment). F2: the undeletable PROBE4 probe memory
+    // must NOT appear; the 12 seeds + the new resolution must.
+    const memFirstStart = Date.now();
+    await page.click('[data-view="memories"]');
+    await page.waitForSelector('.memory-item', { timeout: 30000 });
+    const memFirstMs = Date.now() - memFirstStart;
+    const memoriesText = await page.textContent('#memoriesList');
+    const memoryItems = await page.locator('.memory-item').count();
+    check('desktop: memories list renders stored resolutions', /Checkout button/.test(memoriesText || ''));
+    check('desktop: memories list hides the PROBE4 probe memory (F2)', !/PROBE4/.test(memoriesText || ''), 'items=' + memoryItems);
+    check('desktop: memories list still shows the 12 demo seeds + new resolution (F2)', memoryItems >= 13, 'items=' + memoryItems);
+    await page.screenshot({ path: path.join(SHOTS, 'desktop-memories.png') });
+    console.log('F5 timing: first memories visit took ' + (memFirstMs / 1000).toFixed(1) + 's (cold cache)');
+
+    // F5: a second visit within 60s must settle fast from the server
+    // cache, and the manual Refresh button must still work (it bypasses
+    // the cache, so it may take the slow path again).
+    await page.click('[data-view="dashboard"]');
+    await page.waitForSelector('#reuseRateValue', { timeout: 5000 });
+    const memSecondStart = Date.now();
     await page.click('[data-view="memories"]');
     await page.waitForSelector('.memory-item', { timeout: 15000 });
-    const memoriesText = await page.textContent('#memoriesList');
-    check('desktop: memories list renders stored resolutions', /Checkout button/.test(memoriesText || ''));
-    await page.screenshot({ path: path.join(SHOTS, 'desktop-memories.png') });
+    const memSecondMs = Date.now() - memSecondStart;
+    check('desktop: second memories visit is fast from cache (F5)', memSecondMs < 3000, (memSecondMs / 1000).toFixed(1) + 's vs ' + (memFirstMs / 1000).toFixed(1) + 's first visit');
+    console.log('F5 timing: second memories visit took ' + (memSecondMs / 1000).toFixed(1) + 's (cached)');
+    const refreshStart = Date.now();
+    await page.click('#refreshMemoriesBtn');
+    await page.waitForSelector('.memory-item', { timeout: 30000 });
+    const refreshMs = Date.now() - refreshStart;
+    const afterRefreshText = await page.textContent('#memoriesList');
+    check('desktop: memories Refresh bypasses the cache and still renders (F5)', /Checkout button/.test(afterRefreshText || ''), 'refresh took ' + (refreshMs / 1000).toFixed(1) + 's');
+    console.log('F5 timing: manual refresh took ' + (refreshMs / 1000).toFixed(1) + 's (cache bypassed)');
 
     // Capture the stored memory id for cleanup (from the API, not the key).
     const ticketsRes = await fetch(BASE + '/api/tickets');
@@ -233,10 +284,13 @@ async function main() {
     await mPage.screenshot({ path: path.join(SHOTS, 'mobile-dashboard.png') });
     await mContext.close();
   } finally {
-    // Cleanup: delete the test-only resolution memory + conversation so
-    // the datapack keeps only the 12 demo memories (plus real resolutions).
+    // Cleanup: delete the test-only resolution memory (verified gone by
+    // a re-list) and request deletion of the test conversation, so the
+    // datapack keeps only the 12 demo memories (plus real resolutions).
     // Meko also auto-extracts a short note from the sent reply turn; it
-    // carries the run marker, so it is deleted too.
+    // carries the run marker, so it is deleted too. conversation_delete
+    // is NOT assumed to work: Meko keeps listing deleted conversations,
+    // so the cleanup re-lists and reports leftovers (known Meko limit).
     if (storedMemoryId && testConversationId) {
       try {
         const { createMekoClient } = require('../server/lib/meko');
@@ -250,9 +304,21 @@ async function main() {
             console.log('cleanup: deleted auto-extracted note ' + m.id);
           }
         }
+        const afterMemories = await meko.getAllMemoriesEnriched({ page: 1, pageSize: 100, promoted: false, conversationId: conv.id });
+        const memoryStillThere = afterMemories.memories.some((m) => m.id === storedMemoryId || (m.text && m.text.includes(MARKER)));
+        console.log('cleanup: test memory verified deleted: ' + !memoryStillThere);
+        if (memoryStillThere) failures.push('cleanup: test memory ' + storedMemoryId + ' still listed after delete');
         await meko.deleteConversation(testConversationId);
         await meko.deleteConversation(conv.id);
-        console.log('cleanup: deleted test memory ' + storedMemoryId + ' and its conversation');
+        try {
+          const remaining = await meko.listConversations(100);
+          const remainingIds = (remaining?.conversations || remaining || []).map((c) => c.id || c.conversation_id).filter(Boolean);
+          const leftoverConvs = [testConversationId, conv.id].filter((id) => remainingIds.includes(id));
+          console.log('cleanup: conversations requested for delete: ' + [testConversationId, conv.id].join(', ') + '; still listed afterwards: ' + (leftoverConvs.length ? leftoverConvs.join(', ') : 'none'));
+        } catch (err) {
+          console.log('cleanup: could not re-list conversations after cleanup: ' + err.message);
+        }
+        console.log('cleanup: deleted test memory ' + storedMemoryId + ' and requested its conversation delete');
       } catch (err) {
         console.log('cleanup WARNING: could not delete test memory ' + storedMemoryId + ': ' + err.message);
         failures.push('cleanup: test memory ' + storedMemoryId + ' was not deleted');
