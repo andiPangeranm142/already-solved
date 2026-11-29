@@ -1,0 +1,8 @@
+# Local runtime data (tickets + session log). Never committed.
+data/
+# Meko API key. Never committed.
+.env
+# Dependencies.
+node_modules/
+# Playwright QA screenshots.
+qa/screenshots/

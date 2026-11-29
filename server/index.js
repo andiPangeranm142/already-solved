@@ -1,0 +1,572 @@
+// already-solved — memory-first agentic support desk
+// Thin Node server, no framework. Holds the Meko API key server-side and
+// exposes REST endpoints to the static frontend. The frontend never sees
+// the key. Run: MEKO_API_KEY=<key> npm start
+'use strict';
+
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+
+const { createMekoClient, MekoError, isResolutionMemory } = require('./lib/meko');
+const { createStore } = require('./lib/store');
+const { computeMetrics, handleMinutesBetween, minutesSavedForTicket, BASELINE_HANDLE_MINUTES } = require('./lib/metrics');
+const { SEED_TICKETS, buildMemoryText } = require('./lib/seed-data');
+
+// --- Config -----------------------------------------------------------------
+// Load a local .env file when present (plain KEY=VALUE lines). The real key
+// must come from the environment or this file; it is never committed.
+(function loadDotEnv() {
+  const envFile = path.join(__dirname, '..', '.env');
+  if (process.env.MEKO_API_KEY) return;
+  try {
+    for (const line of fs.readFileSync(envFile, 'utf8').split('\n')) {
+      const m = line.match(/^\s*([A-Z_]+)\s*=\s*(.+?)\s*$/);
+      if (m && !process.env[m[1]]) process.env[m[1]] = m[2];
+    }
+  } catch { /* no .env file; env vars only */ }
+})();
+
+const PORT = Number(process.env.PORT || 3000);
+const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, '..', 'data');
+const PUBLIC_DIR = path.join(__dirname, '..', 'public');
+
+const meko = createMekoClient({
+  apiKey: process.env.MEKO_API_KEY || '',
+  endpoint: process.env.MEKO_ENDPOINT || undefined,
+  datapackId: process.env.MEKO_DATAPACK_ID || null,
+});
+const store = createStore(DATA_DIR);
+const MEKO_CONFIGURED = Boolean(process.env.MEKO_API_KEY);
+
+// --- Helpers ----------------------------------------------------------------
+
+function newTicketId() {
+  return 'tkt-' + Date.now().toString(36) + crypto.randomBytes(3).toString('hex');
+}
+
+function nowIso() {
+  return new Date().toISOString();
+}
+
+function traceStep(ticket, step, detail, mekoId) {
+  ticket.trace = ticket.trace || [];
+  ticket.trace.push({ step, at: nowIso(), detail: detail || '', mekoId: mekoId || null });
+}
+
+// Parse a stored resolution memory text back into its trace fields.
+// The stored format is the one buildMemoryText produces:
+//   RESOLVED: <title>
+//   Customer: ... | Channel: ...
+//   Symptoms: ... / Diagnosis: ... / Fix applied: ... / Verification: ... / Outcome: ...
+function parseMemoryText(text) {
+  const out = { title: '', customer: '', channel: '', symptoms: '', diagnosis: '', fix: '', verification: '', outcome: '' };
+  if (!text) return out;
+  const lines = String(text).split('\n');
+  for (const line of lines) {
+    const title = line.match(/^RESOLVED:\s*(.*)$/);
+    if (title) { out.title = title[1].trim(); continue; }
+    const meta = line.match(/^Customer:\s*(.*?)\s*\|\s*Channel:\s*(.*)$/);
+    if (meta) { out.customer = meta[1].trim(); out.channel = meta[2].trim(); continue; }
+    for (const key of ['symptoms', 'diagnosis', 'fix', 'verification', 'outcome']) {
+      const label = key === 'fix' ? 'Fix applied' : key[0].toUpperCase() + key.slice(1);
+      const m = line.match(new RegExp('^' + label + ':\\s*(.*)$'));
+      if (m) { out[key] = m[1].trim(); break; }
+    }
+  }
+  if (!out.title) out.title = String(text).split('\n')[0].slice(0, 120);
+  return out;
+}
+
+function buildDraftReply(ticket, trace) {
+  const lines = [];
+  lines.push('Hi ' + ticket.customer + ',');
+  lines.push('');
+  if (ticket.appliedMemoryId) {
+    lines.push('Good news — we have seen this one before, and the fix is on file. Here is what worked last time:');
+  } else {
+    lines.push('Here is the fix for this issue:');
+  }
+  lines.push('');
+  lines.push(trace.fix || 'See the steps below.');
+  if (trace.verification) {
+    lines.push('');
+    lines.push('We checked this by: ' + trace.verification);
+  }
+  lines.push('');
+  lines.push('Let us know if this clears it up. If the problem looks different on your side, reply with what you see and we will dig in.');
+  lines.push('');
+  lines.push('— The support team');
+  return lines.join('\n');
+}
+
+function publicTicket(ticket) {
+  return ticket;
+}
+
+function sendJson(res, status, body) {
+  const payload = JSON.stringify(body);
+  res.writeHead(status, { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) });
+  res.end(payload);
+}
+
+function sendError(res, err) {
+  if (err instanceof MekoError) {
+    const status = err.code === 'MEKO_NOT_CONFIGURED' ? 503 : 502;
+    return sendJson(res, status, { error: { code: err.code, message: err.message, recovery: err.recovery } });
+  }
+  if (err && err.status) {
+    return sendJson(res, err.status, { error: { code: err.code || 'ERROR', message: err.message, recovery: err.recovery || '' } });
+  }
+  console.error('Unhandled error:', err);
+  return sendJson(res, 500, { error: { code: 'INTERNAL', message: 'Something went wrong on the server.', recovery: 'Try again. If the problem repeats, restart the server.' } });
+}
+
+function httpError(status, code, message, recovery) {
+  const err = new Error(message);
+  err.status = status;
+  err.code = code;
+  err.recovery = recovery || '';
+  return err;
+}
+
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    let data = '';
+    req.on('data', (chunk) => {
+      data += chunk;
+      if (data.length > 1024 * 1024) reject(httpError(413, 'TOO_LARGE', 'Request body is too large.', 'Send a shorter description.'));
+    });
+    req.on('end', () => {
+      if (!data) return resolve({});
+      try { resolve(JSON.parse(data)); } catch { reject(httpError(400, 'BAD_JSON', 'Request body is not valid JSON.', 'Check the request and try again.')); }
+    });
+    req.on('error', reject);
+  });
+}
+
+function requireFields(body, fields) {
+  for (const field of fields) {
+    if (typeof body[field] !== 'string' || !body[field].trim()) {
+      throw httpError(400, 'MISSING_FIELD', 'Add a ' + field + ' before continuing.', 'Fill in the ' + field + ' field and try again.');
+    }
+  }
+}
+
+// Make sure the ticket has a Meko conversation (trace nesting). Creates one
+// on demand when a previous attempt failed or the ticket predates it.
+async function ensureConversation(ticket) {
+  if (ticket.conversationId) return ticket.conversationId;
+  const conv = await meko.createConversation('Ticket: ' + ticket.title, { ticketId: ticket.id });
+  ticket.conversationId = conv.id;
+  store.saveTicket(ticket);
+  return conv.id;
+}
+
+// One shared housekeeping conversation per server run, used only for
+// trace nesting on list/metrics calls so they do not create a new
+// conversation on every request.
+let housekeepingConversationId = null;
+async function housekeepingConversation() {
+  if (housekeepingConversationId) return housekeepingConversationId;
+  const conv = await meko.createConversation('already-solved desk', { purpose: 'housekeeping' });
+  housekeepingConversationId = conv.id;
+  return conv.id;
+}
+
+// --- Route handlers ---------------------------------------------------------
+
+async function handleHealth() {
+  const health = { status: 'ok', mekoConfigured: MEKO_CONFIGURED, meko: 'not-configured', datapack: null };
+  if (!MEKO_CONFIGURED) return health;
+  try {
+    const conversationId = await housekeepingConversation();
+    const describe = await Promise.race([
+      meko.describeDatapack(true, conversationId),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('datapack check timed out')), 10000)),
+    ]);
+    health.meko = 'connected';
+    health.datapack = describe?.datapack_name || describe?.datapack_id || null;
+    health.memoryCount = typeof describe?.memory_count === 'number' ? describe.memory_count : null;
+  } catch (err) {
+    health.meko = 'unreachable';
+    health.mekoError = err instanceof MekoError ? err.message : String(err.message || err);
+    health.mekoRecovery = err instanceof MekoError
+      ? err.recovery
+      : 'Check your connection and your Meko key, then try again.';
+  }
+  return health;
+}
+
+async function handleListTickets() {
+  const tickets = store.listTickets().slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  return { tickets };
+}
+
+async function handleCreateTicket(body) {
+  requireFields(body, ['title', 'description']);
+  const ticket = {
+    id: newTicketId(),
+    title: body.title.trim(),
+    customer: (body.customer || 'Unknown customer').trim() || 'Unknown customer',
+    channel: (body.channel || 'email').trim() || 'email',
+    description: body.description.trim(),
+    status: 'open',
+    demo: false,
+    createdAt: nowIso(),
+    workStartedAt: nowIso(),
+    conversationId: null,
+    matches: [],
+    appliedMemoryId: null,
+    draftReply: null,
+    replySent: false,
+    replySentAt: null,
+    resolution: null,
+    promoted: false,
+    trace: [],
+  };
+  traceStep(ticket, 'intake', 'Ticket opened: ' + ticket.title + ' (' + ticket.channel + ', ' + ticket.customer + ').');
+  try {
+    const conv = await meko.createConversation('Ticket: ' + ticket.title, { ticketId: ticket.id });
+    ticket.conversationId = conv.id;
+    traceStep(ticket, 'conversation', 'Trace conversation opened in Meko.', conv.id);
+  } catch (err) {
+    // Intake still succeeds: the ticket is safe locally and the search step
+    // retries the conversation. The failure is recorded on the trace.
+    traceStep(ticket, 'conversation-failed', 'Meko conversation could not be opened: ' + err.message + ' Search will retry when run.');
+  }
+  store.saveTicket(ticket);
+  return { ticket };
+}
+
+async function handleGetTicket(id) {
+  const ticket = store.getTicket(id);
+  if (!ticket) throw httpError(404, 'NOT_FOUND', 'No ticket with id ' + id + ' exists.', 'Go back to the queue and pick a ticket from the list.');
+  return { ticket };
+}
+
+async function handleSearchTicket(id) {
+  const ticket = store.getTicket(id);
+  if (!ticket) throw httpError(404, 'NOT_FOUND', 'No ticket with id ' + id + ' exists.', 'Go back to the queue and pick a ticket from the list.');
+  if (ticket.status === 'resolved') {
+    throw httpError(400, 'ALREADY_RESOLVED', 'This ticket is already resolved.', 'Open a new ticket for a new issue.');
+  }
+  const conversationId = await ensureConversation(ticket);
+  const query = ticket.title + '. ' + ticket.description;
+  const { results } = await meko.searchMemory({ query, conversationId, limit: 5 });
+  // Meko also auto-extracts short notes from conversation turns; those
+  // hold no fix, so only stored resolutions are shown as past fixes.
+  const resolutions = results.filter(isResolutionMemory);
+  ticket.matches = resolutions.map((m) => {
+    const trace = parseMemoryText(m.text);
+    return {
+      memoryId: m.id,
+      score: m.score,
+      rawSimilarityScore: m.rawSimilarityScore,
+      title: trace.title || 'Stored resolution',
+      text: m.text,
+      trace,
+      metadata: m.metadata || {},
+      createdAt: m.createdAt,
+    };
+  });
+  const top = ticket.matches[0];
+  traceStep(
+    ticket,
+    'memory-search',
+    ticket.matches.length === 0
+      ? 'Memory search ran. No past fix matches this ticket.'
+      : 'Memory search found ' + ticket.matches.length + ' past fix' + (ticket.matches.length === 1 ? '' : 'es') + '. Best match: "' + top.title + '" (relevance ' + (top.score === null ? 'n/a' : top.score.toFixed(2)) + ').',
+    conversationId,
+  );
+  store.saveTicket(ticket);
+  return { ticket, matches: ticket.matches };
+}
+
+async function handleApply(id, body) {
+  const ticket = store.getTicket(id);
+  if (!ticket) throw httpError(404, 'NOT_FOUND', 'No ticket with id ' + id + ' exists.', 'Go back to the queue and pick a ticket from the list.');
+  if (ticket.status === 'resolved') throw httpError(400, 'ALREADY_RESOLVED', 'This ticket is already resolved.', 'Open a new ticket for a new issue.');
+  if (!body || typeof body.memoryId !== 'string' || !body.memoryId) {
+    throw httpError(400, 'MISSING_FIELD', 'Pick a memory to apply.', 'Run the memory search first, then pick a match.');
+  }
+  const conversationId = await ensureConversation(ticket);
+  const memory = await meko.getMemory(body.memoryId, conversationId);
+  if (!memory || !memory.id) {
+    throw httpError(404, 'MEMORY_NOT_FOUND', 'Meko could not read that memory. It may have been deleted.', 'Run the memory search again and pick a match from the fresh results.');
+  }
+  const trace = parseMemoryText(memory.text);
+  ticket.appliedMemoryId = memory.id;
+  ticket.draftReply = buildDraftReply(ticket, trace);
+  traceStep(ticket, 'fix-applied', 'Applied the stored fix from "' + (trace.title || memory.id) + '". The draft reply is ready to edit.', memory.id);
+  store.saveTicket(ticket);
+  return { ticket };
+}
+
+async function handleDraft(id, body) {
+  const ticket = store.getTicket(id);
+  if (!ticket) throw httpError(404, 'NOT_FOUND', 'No ticket with id ' + id + ' exists.', 'Go back to the queue and pick a ticket from the list.');
+  if (ticket.status === 'resolved') throw httpError(400, 'ALREADY_RESOLVED', 'This ticket is already resolved.', 'Open a new ticket for a new issue.');
+  requireFields(body, ['text']);
+  ticket.draftReply = body.text;
+  traceStep(ticket, 'draft-edited', 'The agent edited the draft reply.');
+  store.saveTicket(ticket);
+  return { ticket };
+}
+
+async function handleSendReply(id) {
+  const ticket = store.getTicket(id);
+  if (!ticket) throw httpError(404, 'NOT_FOUND', 'No ticket with id ' + id + ' exists.', 'Go back to the queue and pick a ticket from the list.');
+  if (ticket.status === 'resolved') throw httpError(400, 'ALREADY_RESOLVED', 'This ticket is already resolved.', 'Open a new ticket for a new issue.');
+  if (!ticket.draftReply || !ticket.draftReply.trim()) {
+    throw httpError(400, 'NO_DRAFT', 'There is no draft reply to send yet.', 'Apply a past fix or write a reply first.');
+  }
+  const conversationId = await ensureConversation(ticket);
+  const reasoning = ticket.appliedMemoryId
+    ? 'Applied the stored fix from memory ' + ticket.appliedMemoryId + ' and adapted it to this ticket.'
+    : 'Solved fresh: no stored fix matched this ticket.';
+  await meko.addMessage(conversationId, {
+    input: ticket.title + '. ' + ticket.description,
+    output: ticket.draftReply,
+    reasoning,
+    metadata: { ticketId: ticket.id, fromMemory: Boolean(ticket.appliedMemoryId) },
+  });
+  ticket.replySent = true;
+  ticket.replySentAt = nowIso();
+  traceStep(ticket, 'reply-sent', 'Reply sent to ' + ticket.customer + ' and logged to the Meko conversation.', conversationId);
+  store.saveTicket(ticket);
+  return { ticket };
+}
+
+async function handleResolve(id, body) {
+  const ticket = store.getTicket(id);
+  if (!ticket) throw httpError(404, 'NOT_FOUND', 'No ticket with id ' + id + ' exists.', 'Go back to the queue and pick a ticket from the list.');
+  if (ticket.status === 'resolved') throw httpError(400, 'ALREADY_RESOLVED', 'This ticket is already resolved.', 'Open a new ticket for a new issue.');
+  requireFields(body, ['fix']);
+  const conversationId = await ensureConversation(ticket);
+  const resolvedAt = nowIso();
+  const handleMinutes = handleMinutesBetween(ticket.workStartedAt, resolvedAt);
+  const outcome = (body.outcome || 'Resolved.').trim();
+  const diagnosis = (body.diagnosis || '').trim();
+  const verification = (body.verification || '').trim();
+  const fix = body.fix.trim();
+  const memoryText = [
+    'RESOLVED: ' + ticket.title,
+    'Customer: ' + ticket.customer + ' | Channel: ' + ticket.channel,
+    'Symptoms: ' + ticket.description,
+    'Diagnosis: ' + (diagnosis || (ticket.appliedMemoryId ? 'See the applied memory trace.' : 'Diagnosed during this ticket.')),
+    'Fix applied: ' + fix,
+    'Verification: ' + (verification || 'Fix applied and reply sent to the customer.'),
+    'Outcome: ' + outcome,
+  ].join('\n');
+  const fromMemory = Boolean(ticket.appliedMemoryId);
+  const { id: memoryId } = await meko.addMemory({
+    text: memoryText,
+    conversationId,
+    metadata: {
+      kind: 'resolution',
+      ticketId: ticket.id,
+      customer: ticket.customer,
+      channel: ticket.channel,
+      fromMemory,
+      appliedMemoryId: ticket.appliedMemoryId || null,
+      demo: false,
+    },
+  });
+  if (!memoryId) {
+    throw new MekoError('MEKO_ERROR', 'Meko stored the resolution but returned no memory id.', 'Check the memory list; the resolution may already be stored.');
+  }
+  const minutesSaved = fromMemory ? minutesSavedForTicket(handleMinutes, BASELINE_HANDLE_MINUTES) : 0;
+  ticket.status = 'resolved';
+  ticket.resolution = {
+    outcome, diagnosis, fix, verification,
+    memoryId,
+    handleMinutes,
+    minutesSaved,
+    resolvedAt,
+    fromMemory,
+  };
+  store.appendSession({
+    ticketId: ticket.id,
+    title: ticket.title,
+    resolvedAt,
+    handleMinutes,
+    fromMemory,
+    memoryId,
+  });
+  traceStep(ticket, 'resolution-stored', 'Resolution stored in Meko as a new memory' + (fromMemory ? ' (solved from memory; ' + minutesSaved + ' min saved).' : ' (solved fresh).'), memoryId);
+  store.saveTicket(ticket);
+  return { ticket, metrics: computeMetrics(store.readSessions()) };
+}
+
+async function handlePromote(id) {
+  const ticket = store.getTicket(id);
+  if (!ticket) throw httpError(404, 'NOT_FOUND', 'No ticket with id ' + id + ' exists.', 'Go back to the queue and pick a ticket from the list.');
+  if (!ticket.resolution || !ticket.resolution.memoryId) {
+    throw httpError(400, 'NOT_STORED', 'This ticket has no stored memory to promote yet.', 'Resolve the ticket first; the resolution is stored then.');
+  }
+  if (ticket.promoted) throw httpError(400, 'ALREADY_PROMOTED', 'This memory is already promoted to shared knowledge.', 'It is listed under promoted memories.');
+  const conversationId = await ensureConversation(ticket);
+  await meko.promoteMemory([ticket.resolution.memoryId], conversationId);
+  ticket.promoted = true;
+  traceStep(ticket, 'memory-promoted', 'Memory promoted to the datapack knowledge base for the whole team.', ticket.resolution.memoryId);
+  store.saveTicket(ticket);
+  return { ticket };
+}
+
+async function handleGetConversation(id) {
+  const ticket = store.getTicket(id);
+  if (!ticket) throw httpError(404, 'NOT_FOUND', 'No ticket with id ' + id + ' exists.', 'Go back to the queue and pick a ticket from the list.');
+  if (!ticket.conversationId) return { ticketId: id, conversation: null, messages: [] };
+  const conv = await meko.getConversation(ticket.conversationId, true);
+  return { ticketId: id, conversation: conv, messages: conv?.messages || conv?.turns || [] };
+}
+
+async function handleListConversations() {
+  const list = await meko.listConversations(20);
+  return { conversations: list?.conversations || list || [] };
+}
+
+async function handleListMemories() {
+  const conversationId = await housekeepingConversation();
+  // Enriched: get_all rows carry no metadata, so each row is read back
+  // for its metadata (demo label, seed ticket, customer) and full text.
+  const [regular, promoted] = await Promise.all([
+    meko.getAllMemoriesEnriched({ page: 1, pageSize: 50, promoted: false, conversationId }),
+    meko.getAllMemoriesEnriched({ page: 1, pageSize: 50, promoted: true, conversationId }),
+  ]);
+  const memories = [
+    ...regular.memories.map((m) => ({ ...m, promoted: false, trace: parseMemoryText(m.text) })),
+    ...promoted.memories.map((m) => ({ ...m, promoted: true, trace: parseMemoryText(m.text) })),
+  ].filter(isResolutionMemory);
+  return { memories, total: memories.length, rawTotal: regular.total + promoted.total, regularTotal: regular.total, promotedTotal: promoted.total };
+}
+
+async function handleUpdateMemory(id, body) {
+  requireFields(body, ['text']);
+  const conv = await meko.createConversation('memory correction', { memoryId: id });
+  await meko.updateMemory(id, body.text.trim(), conv.id);
+  // Record the correction on the owning ticket's trace when one exists.
+  const owner = store.listTickets().find((t) => t.resolution && t.resolution.memoryId === id);
+  if (owner) {
+    traceStep(owner, 'memory-corrected', 'A lead corrected this stored memory. The correction is visible here and in Meko.', id);
+    store.saveTicket(owner);
+  }
+  const memory = await meko.getMemory(id, conv.id);
+  return { memory: memory ? { ...memory, trace: parseMemoryText(memory.text) } : null };
+}
+
+async function handleMetrics() {
+  const metrics = computeMetrics(store.readSessions());
+  let mekoCounts = null;
+  let mekoError = null;
+  if (MEKO_CONFIGURED) {
+    try {
+      const conversationId = await housekeepingConversation();
+      const [regular, promoted] = await Promise.all([
+        meko.getAllMemories({ page: 1, pageSize: 1, promoted: false, conversationId }),
+        meko.getAllMemories({ page: 1, pageSize: 1, promoted: true, conversationId }),
+      ]);
+      mekoCounts = { memories: regular.total, promotedMemories: promoted.total, totalMemories: regular.total + promoted.total };
+    } catch (err) {
+      mekoError = err instanceof MekoError
+        ? { code: err.code, message: err.message, recovery: err.recovery }
+        : { code: 'MEKO_ERROR', message: String(err.message || err), recovery: 'Check your connection and your Meko key, then try again.' };
+    }
+  }
+  return { ...metrics, memories: mekoCounts, mekoError };
+}
+
+async function handleSeedDemo() {
+  const conversationId = await housekeepingConversation();
+  const [regular, promoted] = await Promise.all([
+    meko.getAllMemoriesEnriched({ page: 1, pageSize: 100, promoted: false, conversationId }),
+    meko.getAllMemoriesEnriched({ page: 1, pageSize: 100, promoted: true, conversationId }),
+  ]);
+  // A seed counts as present whether it sits in regular memory or was
+  // already promoted to shared knowledge; never store it twice.
+  const seededIds = new Set(
+    [...regular.memories, ...promoted.memories]
+      .map((m) => m.metadata && m.metadata.seedTicket)
+      .filter(Boolean),
+  );
+  const created = [];
+  const skipped = [];
+  for (const seed of SEED_TICKETS) {
+    if (seededIds.has(seed.seedTicket)) { skipped.push(seed.seedTicket); continue; }
+    const seedConv = await meko.createConversation('Seed: ' + seed.title, { seedTicket: seed.seedTicket });
+    const { id } = await meko.addMemory({
+      text: buildMemoryText(seed),
+      conversationId: seedConv.id,
+      metadata: {
+        kind: 'resolution',
+        demo: true,
+        seedTicket: seed.seedTicket,
+        customer: seed.customer,
+        channel: seed.channel,
+        fromMemory: false,
+      },
+    });
+    created.push({ seedTicket: seed.seedTicket, memoryId: id });
+  }
+  return { created, skipped, total: SEED_TICKETS.length };
+}
+
+// --- Static files -----------------------------------------------------------
+
+const MIME = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png' };
+
+function serveStatic(req, res) {
+  let urlPath = decodeURIComponent(req.url.split('?')[0]);
+  if (urlPath === '/') urlPath = '/index.html';
+  const file = path.join(PUBLIC_DIR, urlPath);
+  if (!file.startsWith(PUBLIC_DIR)) { res.writeHead(403); res.end(); return; }
+  fs.readFile(file, (err, data) => {
+    if (err) { res.writeHead(404, { 'Content-Type': 'text/plain' }); res.end('Not found'); return; }
+    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream' });
+    res.end(data);
+  });
+}
+
+// --- Router -----------------------------------------------------------------
+
+const server = http.createServer(async (req, res) => {
+  try {
+    const url = new URL(req.url, 'http://localhost');
+    const parts = url.pathname.split('/').filter(Boolean);
+
+    if (parts[0] !== 'api') { serveStatic(req, res); return; }
+
+    if (req.method === 'GET' && url.pathname === '/api/health') return sendJson(res, 200, await handleHealth());
+    if (req.method === 'GET' && url.pathname === '/api/tickets') return sendJson(res, 200, await handleListTickets());
+    if (req.method === 'POST' && url.pathname === '/api/tickets') return sendJson(res, 201, await handleCreateTicket(await readBody(req)));
+    if (req.method === 'GET' && parts[1] === 'tickets' && parts[2] && parts.length === 3) return sendJson(res, 200, await handleGetTicket(parts[2]));
+    if (req.method === 'POST' && parts[1] === 'tickets' && parts[3] === 'search') return sendJson(res, 200, await handleSearchTicket(parts[2]));
+    if (req.method === 'POST' && parts[1] === 'tickets' && parts[3] === 'apply') return sendJson(res, 200, await handleApply(parts[2], await readBody(req)));
+    if (req.method === 'POST' && parts[1] === 'tickets' && parts[3] === 'draft') return sendJson(res, 200, await handleDraft(parts[2], await readBody(req)));
+    if (req.method === 'POST' && parts[1] === 'tickets' && parts[3] === 'send-reply') return sendJson(res, 200, await handleSendReply(parts[2]));
+    if (req.method === 'POST' && parts[1] === 'tickets' && parts[3] === 'resolve') return sendJson(res, 200, await handleResolve(parts[2], await readBody(req)));
+    if (req.method === 'POST' && parts[1] === 'tickets' && parts[3] === 'promote') return sendJson(res, 200, await handlePromote(parts[2]));
+    if (req.method === 'GET' && parts[1] === 'tickets' && parts[3] === 'conversation') return sendJson(res, 200, await handleGetConversation(parts[2]));
+    if (req.method === 'GET' && url.pathname === '/api/conversations') return sendJson(res, 200, await handleListConversations());
+    if (req.method === 'GET' && url.pathname === '/api/memories') return sendJson(res, 200, await handleListMemories());
+    if (req.method === 'PATCH' && parts[1] === 'memories' && parts[2]) return sendJson(res, 200, await handleUpdateMemory(parts[2], await readBody(req)));
+    if (req.method === 'GET' && url.pathname === '/api/metrics') return sendJson(res, 200, await handleMetrics());
+    if (req.method === 'POST' && url.pathname === '/api/seed-demo') return sendJson(res, 200, await handleSeedDemo());
+
+    return sendJson(res, 404, { error: { code: 'NOT_FOUND', message: 'No route for ' + req.method + ' ' + url.pathname + '.', recovery: 'Check the address and try again.' } });
+  } catch (err) {
+    sendError(res, err);
+  }
+});
+
+if (require.main === module) {
+  server.listen(PORT, () => {
+    console.log('already-solved listening on http://localhost:' + PORT);
+    console.log('Meko key configured: ' + (MEKO_CONFIGURED ? 'yes' : 'NO — set MEKO_API_KEY'));
+    console.log('Data directory: ' + DATA_DIR);
+  });
+}
+
+module.exports = { server, parseMemoryText, buildDraftReply };
