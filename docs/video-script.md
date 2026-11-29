@@ -71,7 +71,7 @@ Narration: "The desk searches Meko shared memory. It finds five matches. The top
 - Spoken time at 150 words per minute: 10.8 seconds
 - Shot time: 20 seconds. The extra 7.6 seconds are the search and the 8-second hold on the two scores so the viewer can read them.
 - On-screen text: match card "seed-01", relevance "~0.74", second match "0.33". Overlay, lower third, after the scores land: "5 matches. Top match: seed-01."
-- Subtitle text: "I open the ticket. The desk searches Meko shared memory. It finds five matches. The top match is seed-01, the Safari checkout fix, at about 0.74. The next best scores 0.33."
+- Subtitle text: "The desk searches Meko shared memory. It finds five matches. The top match is seed-01, the Safari checkout fix, at about 0.74. The next best scores 0.33."
 
 ### Segment 6, Shot 6, 0:59-1:19, Beat 3 part 1, read the trace
 

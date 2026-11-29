@@ -1,0 +1,56 @@
+1
+00:00:00,400 --> 00:00:02,160
+This ticket was already solved.
+
+2
+00:00:06,400 --> 00:00:09,800
+This is already-solved. Solve it once. Never solve it twice.
+
+3
+00:00:12,400 --> 00:00:18,280
+Support teams solve the same issue twice. Then ten times. Then fifty times. Each time, the agent starts from zero.
+
+4
+00:00:24,400 --> 00:00:35,360
+Here is the queue. A new ticket just arrived. Checkout button does nothing on Safari. It comes from Northwind Retail, by email. These are demo tickets. The team solved this one a month ago.
+
+5
+00:00:36,400 --> 00:00:48,160
+The desk searches Meko shared memory. It finds five matches. The top match is seed-01, the Safari checkout fix, at about 0.74. The next best scores 0.33.
+
+6
+00:00:56,400 --> 00:01:08,880
+Here is the decision trace. Safari blocks third-party cookies by default. That breaks the payment iframe session. The fix sets SameSite None, Secure, on the session cookie, plus a Safari fallback redirect.
+
+7
+00:01:16,400 --> 00:01:22,600
+I click Apply this fix. The desk drafts the reply from the trace. The draft carries the stored fix, word for word.
+
+8
+00:01:28,400 --> 00:01:36,000
+I edit one line for this customer. Then I send it. The agent adapts the fix. The memory does not replace the agent.
+
+9
+00:01:40,400 --> 00:01:48,280
+I read the trace once more. Then I mark it resolved and store it back into Meko, with its full trace. The next agent will find this fix too.
+
+10
+00:01:58,400 --> 00:02:07,200
+The dashboard moves from 0 to 1 resolved. Reuse rate is 100 percent. And 7 minutes saved. That 7 minutes is the 7-minute baseline minus this fast demo run's handle time.
+
+11
+00:02:15,400 --> 00:02:20,700
+Now watch the loop close. I open a second identical ticket. It finds the memory we just stored.
+
+12
+00:02:22,700 --> 00:02:25,280
+A repeat ticket starts from the fix that worked.
+
+13
+00:02:32,400 --> 00:02:39,080
+The loop is proven live. Tests pass 25 of 25. Playwright passes 22 of 22, with zero console errors.
+
+14
+00:02:42,400 --> 00:02:49,240
+Try it on your own support inbox. Free tier, one command, your own datapack. Solve it once. Never solve it twice.
+

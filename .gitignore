@@ -6,3 +6,7 @@ data/
 node_modules/
 # Playwright QA screenshots.
 qa/screenshots/
+
+# Demo video raw takes + narration WAVs + build scratch. Local only;
+# the finished video (demo.mp4), subtitles, and assemble.sh are committed.
+video/src/
