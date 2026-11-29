@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>already-solved — Solve it once. Never solve it twice.</title>
+<meta name="description" content="A memory-first agentic support desk. Every resolved ticket becomes shared team memory with its full decision trace, so the next matching ticket closes from memory.">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Calistoga&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="wordmark" href="#" id="wordmark" aria-label="already-solved home">
+      <svg class="wordmark-mark" viewBox="0 0 32 24" aria-hidden="true"><rect x="1" y="3" width="20" height="18" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><rect x="11" y="1" width="20" height="18" rx="3" fill="none" stroke="currentColor" stroke-width="2" opacity="0.45"/></svg>
+      <span class="wordmark-text">already-solved</span>
+    </a>
+    <p class="tagline">Solve it once. Never solve it twice.</p>
+    <div class="topbar-right">
+      <span class="memory-count" id="memoryCount" title="Memories stored in Meko">— memories</span>
+      <span class="health-dot" id="healthDot" title="Memory status">Checking memory…</span>
+    </div>
+  </div>
+  <nav class="tabs" aria-label="Sections">
+    <button class="tab is-active" data-view="queue" type="button">Queue</button>
+    <button class="tab" data-view="dashboard" type="button">Dashboard</button>
+    <button class="tab" data-view="memories" type="button">Memories</button>
+  </nav>
+</header>
+
+<main id="main">
+  <!-- Queue view -->
+  <section id="view-queue" class="view">
+    <div class="queue-layout">
+      <div class="rail">
+        <div class="rail-head">
+          <h2>Ticket queue</h2>
+          <button class="btn btn-primary" id="newTicketBtn" type="button">New ticket</button>
+        </div>
+        <p class="rail-note">Newest first. Pick a ticket to work it.</p>
+        <ul class="ticket-list" id="ticketList" aria-live="polite"></ul>
+        <div class="seed-box">
+          <p class="seed-text">First time here? Load the twelve demo resolutions into memory, then open a matching ticket and watch it solve from memory.</p>
+          <button class="btn btn-secondary" id="seedBtn" type="button">Load demo data</button>
+          <p class="seed-status" id="seedStatus" role="status"></p>
+        </div>
+      </div>
+
+      <div class="ticket-panel" id="ticketPanel">
+        <div class="empty-panel" id="ticketEmpty">
+          <h2>No ticket selected</h2>
+          <p>Pick a ticket from the queue, or open a new one. When a ticket opens, this desk searches shared memory for a past fix, shows the trace, and stores the new resolution back.</p>
+        </div>
+        <article class="ticket-detail" id="ticketDetail" hidden>
+          <header class="ticket-head">
+            <div>
+              <p class="ticket-kicker"><span id="ticketChannel"></span> · <span id="ticketCustomer"></span> · <span id="ticketAge"></span></p>
+              <h2 id="ticketTitle"></h2>
+            </div>
+            <span class="status-pill" id="ticketStatus"></span>
+          </header>
+          <p class="ticket-desc" id="ticketDesc"></p>
+          <p class="ticket-stamp" id="ticketStamp" hidden>Solved from memory</p>
+
+          <section class="matches" aria-labelledby="matchesHeading">
+            <div class="section-head">
+              <h3 id="matchesHeading">Past fixes from memory</h3>
+              <button class="btn btn-secondary btn-small" id="searchBtn" type="button">Search memory</button>
+            </div>
+            <p class="matches-note" id="matchesNote"></p>
+            <div id="matchesList"></div>
+          </section>
+
+          <section class="draft" aria-labelledby="draftHeading">
+            <div class="section-head">
+              <h3 id="draftHeading">Draft reply</h3>
+              <span class="draft-state" id="draftState"></span>
+            </div>
+            <label class="field-label" for="draftText">Reply to the customer</label>
+            <textarea id="draftText" rows="9" placeholder="Apply a past fix to draft the reply, or write one yourself."></textarea>
+            <div class="btn-row">
+              <button class="btn btn-primary" id="sendReplyBtn" type="button">Send reply</button>
+              <button class="btn btn-secondary" id="saveDraftBtn" type="button">Save draft</button>
+            </div>
+            <p class="field-note" id="draftNote"></p>
+          </section>
+
+          <section class="resolve" aria-labelledby="resolveHeading">
+            <div class="section-head">
+              <h3 id="resolveHeading">Resolve and store</h3>
+            </div>
+            <p class="section-note">Resolving stores the full trace in Meko as a new memory, so the next matching ticket finds it.</p>
+            <div class="field">
+              <label class="field-label" for="resolveDiagnosis">Diagnosis</label>
+              <textarea id="resolveDiagnosis" rows="2" placeholder="What caused it?"></textarea>
+            </div>
+            <div class="field">
+              <label class="field-label" for="resolveFix">Fix applied <span class="required" aria-hidden="true">*</span></label>
+              <textarea id="resolveFix" rows="3" placeholder="What fixed it?"></textarea>
+              <p class="field-error" id="resolveFixError" hidden>Add the fix before resolving.</p>
+            </div>
+            <div class="field">
+              <label class="field-label" for="resolveVerification">Verification</label>
+              <textarea id="resolveVerification" rows="2" placeholder="How was the fix checked?"></textarea>
+            </div>
+            <div class="field">
+              <label class="field-label" for="resolveOutcome">Outcome</label>
+              <input id="resolveOutcome" type="text" placeholder="Resolved." value="Resolved.">
+            </div>
+            <div class="btn-row">
+              <button class="btn btn-primary" id="resolveBtn" type="button">Mark resolved and store</button>
+              <button class="btn btn-secondary" id="promoteBtn" type="button" hidden>Promote to shared knowledge</button>
+            </div>
+            <p class="field-note" id="resolveNote"></p>
+          </section>
+
+          <section class="trace" aria-labelledby="traceHeading">
+            <div class="section-head">
+              <h3 id="traceHeading">Decision trace — show your work</h3>
+              <button class="btn btn-secondary btn-small" id="conversationBtn" type="button">Conversation log</button>
+            </div>
+            <ol class="spine" id="traceSpine"></ol>
+            <div class="conversation-log" id="conversationLog" hidden></div>
+          </section>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- Dashboard view -->
+  <section id="view-dashboard" class="view" hidden>
+    <div class="dashboard">
+      <h2>Memory health</h2>
+      <p class="dashboard-intro">Every number below is computed from this desk’s own session log. Nothing here is typed in by hand.</p>
+      <div class="hero-number" id="heroNumber">
+        <p class="hero-value" id="reuseRateValue">—</p>
+        <p class="hero-label">of tickets solved from memory</p>
+        <p class="hero-detail" id="reuseRateDetail"></p>
+      </div>
+      <div class="metric-rows">
+        <div class="metric-row"><span class="metric-name">Tickets resolved from memory</span><span class="metric-value" id="metricMemoryResolved">—</span></div>
+        <div class="metric-row"><span class="metric-name">Tickets resolved in total</span><span class="metric-value" id="metricTotalResolved">—</span></div>
+        <div class="metric-row"><span class="metric-name">Minutes saved</span><span class="metric-value" id="metricMinutesSaved">—</span></div>
+        <div class="metric-row"><span class="metric-name">Average handle time</span><span class="metric-value" id="metricAvgHandle">—</span></div>
+        <div class="metric-row"><span class="metric-name">Memories in Meko</span><span class="metric-value" id="metricMemories">—</span></div>
+        <div class="metric-row"><span class="metric-name">Promoted to shared knowledge</span><span class="metric-value" id="metricPromoted">—</span></div>
+      </div>
+      <p class="dashboard-note" id="dashboardNote"></p>
+      <p class="dashboard-error" id="dashboardError" hidden></p>
+    </div>
+  </section>
+
+  <!-- Memories view -->
+  <section id="view-memories" class="view" hidden>
+    <div class="memories">
+      <div class="section-head">
+        <h2>Stored memories</h2>
+        <button class="btn btn-secondary btn-small" id="refreshMemoriesBtn" type="button">Refresh</button>
+      </div>
+      <p class="section-note">Every resolution this team has stored in Meko, with its trace. Demo entries are labelled. Open one to read the full trace, correct it, or promote it to shared knowledge.</p>
+      <div id="memoriesList"></div>
+    </div>
+  </section>
+</main>
+
+<!-- New ticket dialog -->
+<div class="dialog-backdrop" id="newTicketDialog" hidden>
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="newTicketTitle">
+    <h2 id="newTicketTitle">New ticket</h2>
+    <form id="newTicketForm">
+      <div class="field">
+        <label class="field-label" for="newTitle">Title <span class="required" aria-hidden="true">*</span></label>
+        <input id="newTitle" type="text" placeholder="Describe the issue in one sentence." autocomplete="off">
+        <p class="field-error" id="newTitleError" hidden>Add a title before creating the ticket.</p>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label class="field-label" for="newCustomer">Customer</label>
+          <input id="newCustomer" type="text" placeholder="Customer name" autocomplete="off">
+        </div>
+        <div class="field">
+          <label class="field-label" for="newChannel">Channel</label>
+          <select id="newChannel">
+            <option value="email">Email</option>
+            <option value="chat">Chat</option>
+            <option value="phone">Phone</option>
+            <option value="web">Web form</option>
+          </select>
+        </div>
+      </div>
+      <div class="field">
+        <label class="field-label" for="newDescription">Description <span class="required" aria-hidden="true">*</span></label>
+        <textarea id="newDescription" rows="4" placeholder="What is the customer seeing? What did they try already?"></textarea>
+        <p class="field-error" id="newDescriptionError" hidden>Add a description before creating the ticket.</p>
+      </div>
+      <p class="field-error" id="newTicketError" hidden></p>
+      <div class="btn-row">
+        <button class="btn btn-primary" id="createTicketBtn" type="submit">Create ticket and search memory</button>
+        <button class="btn btn-secondary" id="cancelTicketBtn" type="button">Cancel</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Memory detail dialog -->
+<div class="dialog-backdrop" id="memoryDialog" hidden>
+  <div class="dialog dialog-wide" role="dialog" aria-modal="true" aria-labelledby="memoryDialogTitle">
+    <h2 id="memoryDialogTitle"></h2>
+    <p class="dialog-meta" id="memoryDialogMeta"></p>
+    <dl class="trace-fields" id="memoryTraceFields"></dl>
+    <div class="field">
+      <label class="field-label" for="memoryEditText">Correct this memory</label>
+      <textarea id="memoryEditText" rows="8"></textarea>
+      <p class="field-note">Edits replace the stored text in Meko. The correction is recorded on the ticket’s trace when the memory belongs to one.</p>
+    </div>
+    <p class="field-error" id="memoryEditError" hidden></p>
+    <p class="field-note" id="memoryEditNote"></p>
+    <div class="btn-row">
+      <button class="btn btn-primary" id="saveMemoryBtn" type="button">Save correction</button>
+      <button class="btn btn-secondary" id="closeMemoryBtn" type="button">Close</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script src="/app.js"></script>
+</body>
+</html>
