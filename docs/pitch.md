@@ -5,7 +5,7 @@
 - Spoken time: about 3 minutes (505 spoken words; about 3 min 20 sec at 150 words per minute). The text below is the full story plus speaker cues.
 - Product: already-solved, a memory-first support desk. Repo: https://github.com/andiPangeranm142/already-solved
 - Tagline: Solve it once. Never solve it twice.
-- Timing plan: Problem 20 sec, Who 15 sec, Demo 100 sec, Market 30 sec, Why now 15 sec, Ask 20 sec. Total about 200 sec.
+- Timing plan (measured 29 Nov 2026 rehearsal, script word count at 150 words per minute): Problem about 27 sec, Who about 31 sec, Demo 100 sec on stage (about 60 sec spoken plus about 40 sec of clicks and pauses), Market about 32 sec, Why now about 12 sec, Ask about 41 sec. Stage total about 242 sec (about 4 min). Spoken words alone are 505, about 3 min 20 sec; the demo section already contains 60 sec of that speech, so the stage total is speech plus the demo's non-speech time, not speech plus a separate 100 sec. The earlier plan understated Who (15 sec planned vs 31 sec spoken) and Ask (20 sec planned vs 41 sec spoken).
 
 ## How to use this file
 
