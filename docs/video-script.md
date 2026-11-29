@@ -115,13 +115,13 @@ Narration: "I read the trace once more. Then I mark it resolved and store it bac
 
 ### Segment 10, Shot 10, 2:02-2:19, Beat 4 part 2, dashboard moves
 
-Narration: "The dashboard moves from 0 to 1 resolved. Reuse rate is 100 percent. And 7 minutes saved. That 7 minutes is the 7-minute baseline minus this fast demo run's handle time."
+Narration: "The dashboard moves from 0 to 1 resolved. Reuse rate is 100 percent. And 5.3 minutes saved. That 5.3 minutes is the 7-minute baseline minus this fast demo run's 1.7-minute handle time."
 
-- Word count: 31
-- Spoken time at 150 words per minute: 12.4 seconds
-- Shot time: 17 seconds. The extra 4.6 seconds are the click to the dashboard and the cursor moving down the three numbers in order.
-- On-screen text: dashboard hero number "100%". Rows: "Resolved 0 to 1", "Minutes saved 7". Overlay for the full shot: "7 minutes saved = 7-minute baseline minus handle time."
-- Subtitle text: "The dashboard moves from 0 to 1 resolved. Reuse rate is 100 percent. And 7 minutes saved. That 7 minutes is the 7-minute baseline minus this fast demo run's handle time."
+- Word count: 32
+- Spoken time at 150 words per minute: 12.8 seconds
+- Shot time: 17 seconds. The extra 4.2 seconds are the click to the dashboard and the cursor moving down the three numbers in order.
+- On-screen text: dashboard hero number "100%". Rows: "Resolved 0 to 1", "Minutes saved 5.3". Overlay for the full shot: "5.3 minutes saved = 7-minute baseline minus 1.7-minute handle time."
+- Subtitle text: "The dashboard moves from 0 to 1 resolved. Reuse rate is 100 percent. And 5.3 minutes saved. That 5.3 minutes is the 7-minute baseline minus this fast demo run's 1.7-minute handle time."
 - Honesty note: the baseline sentence is in this same segment, in the same breath as the numbers, with no cut between them. The edit must never split this segment, and the baseline overlay must stay on screen for the full shot. The formula is per spec and disclosed in the README: baseline 7 minutes, per-ticket savings clamped at zero, computed from the session log, never hardcoded.
 
 ### Segment 11, Shot 11, 2:19-2:36, Wow moment, the loop closes
@@ -188,7 +188,7 @@ The subtitle text below is identical to the narration, segment by segment. It is
 7. I click Apply this fix. The desk drafts the reply from the trace. The draft carries the stored fix, word for word.
 8. I edit one line for this customer. Then I send it. The agent adapts the fix. The memory does not replace the agent.
 9. I read the trace once more. Then I mark it resolved and store it back into Meko, with its full trace. The next agent will find this fix too.
-10. The dashboard moves from 0 to 1 resolved. Reuse rate is 100 percent. And 7 minutes saved. That 7 minutes is the 7-minute baseline minus this fast demo run's handle time.
+10. The dashboard moves from 0 to 1 resolved. Reuse rate is 100 percent. And 5.3 minutes saved. That 5.3 minutes is the 7-minute baseline minus this fast demo run's 1.7-minute handle time.
 11. Now watch the loop close. I open a second identical ticket. It finds the memory we just stored. A repeat ticket starts from the fix that worked.
 12. The loop is proven live. Tests pass 25 of 25. Playwright passes 22 of 22, with zero console errors.
 13. Try it on your own support inbox. Free tier, one command, your own datapack. Solve it once. Never solve it twice.
@@ -204,7 +204,7 @@ The subtitle text below is identical to the narration, segment by segment. It is
 - Shot 7: "Apply this fix", draft reply, "The draft comes from the trace."
 - Shot 8: the edited line, as typed in the live draft. Sent state.
 - Shot 9: "Mark resolved and store", "Solved from memory".
-- Shot 10: "100%", "Resolved 0 to 1", "Minutes saved 7", "7 minutes saved = 7-minute baseline minus handle time."
+- Shot 10: "100%", "Resolved 0 to 1", "Minutes saved 5.3", "5.3 minutes saved = 7-minute baseline minus 1.7-minute handle time."
 - Shot 11: match card for the newly stored memory, "The loop closes."
 - Shot 12: "Proven live." / "npm test: 25 of 25" / "Playwright: 22 of 22" / "Console errors: 0"
 - Shot 13: "Solve it once. Never solve it twice." / "https://github.com/andiPangeranm142/already-solved" / "Try it on your own support inbox. Free tier, one command, your own datapack."

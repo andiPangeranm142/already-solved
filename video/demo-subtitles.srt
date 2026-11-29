@@ -35,8 +35,8 @@ I edit one line for this customer. Then I send it. The agent adapts the fix. The
 I read the trace once more. Then I mark it resolved and store it back into Meko, with its full trace. The next agent will find this fix too.
 
 10
-00:01:58,400 --> 00:02:07,200
-The dashboard moves from 0 to 1 resolved. Reuse rate is 100 percent. And 7 minutes saved. That 7 minutes is the 7-minute baseline minus this fast demo run's handle time.
+00:01:58,400 --> 00:02:10,200
+The dashboard moves from 0 to 1 resolved. Reuse rate is 100 percent. And 5.3 minutes saved. That 5.3 minutes is the 7-minute baseline minus this fast demo run's 1.7-minute handle time.
 
 11
 00:02:15,400 --> 00:02:20,700
