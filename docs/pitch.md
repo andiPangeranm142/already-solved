@@ -1,0 +1,172 @@
+# Pitch: already-solved - Solve it once. Never solve it twice.
+
+- Presenter: Andi Pangeran Maulana, solo, "Andi's Team"
+- Event: ContextCon 2027, Final Demo Day, live online. A video never replaces this pitch.
+- Spoken time: about 3 minutes (505 spoken words; about 3 min 20 sec at 150 words per minute). The text below is the full story plus speaker cues.
+- Product: already-solved, a memory-first support desk. Repo: https://github.com/andiPangeranm142/already-solved
+- Tagline: Solve it once. Never solve it twice.
+- Timing plan: Problem 20 sec, Who 15 sec, Demo 100 sec, Market 30 sec, Why now 15 sec, Ask 20 sec. Total about 200 sec.
+
+## How to use this file
+
+- Lines marked SAY are spoken, word for word, in order. They total 505 words.
+- Lines marked CUE are not spoken. They tell the presenter where to click, where to pause, and what to point at.
+- Lines marked NOTE are facts for questions after the pitch. Do not read them aloud unless a judge asks.
+- The demo is shown live, then explained. Never explain first and show second.
+- The demo data is 12 seeded past resolutions, labelled "Demo data" in the UI and in Meko. Say so on stage.
+
+## 1. Problem
+
+SAY: "Support teams solve the same issue twice. Then ten times. Then fifty times. Each time, the agent starts from zero: re-reads the ticket, re-diagnoses, re-invents the fix."
+
+SAY: "The fix that worked last month lives in one agent's head. Or in a closed ticket nobody reopens. Or nowhere. Repeat contacts run 8.7 percent human-resolved and 11.3 percent AI-resolved within 7 days. Median handle time is about 7 minutes."
+
+CUE: Pause after "or nowhere" for one beat. Do not add a story about a team we have not talked to. We have no customer interviews yet, and no real-team handle-time result yet. See "Numbers to find" at the end.
+
+NOTE: Top-quartile teams reach 74 percent first-contact resolution, from MetricNet 2025. Repeat-contact figures are from Zendesk CX Trends 2026 data, and median handle time from DXA and CMP 2026 data, both via doitify.com. The benchmarks are cross-industry, not SaaS-only. Say "about" and name the source when a judge asks.
+
+## 2. Who it is for
+
+SAY: "already-solved is for a support lead at a small SaaS company, with 3 to 50 agents. Our beachhead is 3 to 10 agents."
+
+SAY: "That lead measures first-contact resolution and handle time. They will switch only for a tool that stops repeat work, not for another chatbot that answers from docs."
+
+SAY: "And for you, the judges: Use of Meko is 30 percent. Judge this on one question: does memory change the outcome? The next 90 seconds answer that."
+
+CUE: Point at the screen, not at the judges, on the last line. Move straight to the queue. No slide break here.
+
+NOTE: Judging weights are Use of Meko 30 percent, Impact and usefulness 25 percent, Technical execution 20 percent, Innovation 15 percent, Presentation 10 percent. Source: ContextCon 2027 rules, copied in HACKATHON.md.
+
+## 3. Demo - the center of the pitch
+
+CUE: Before the pitch, start the app with one command (`npm start`), one environment variable (`MEKO_API_KEY`), and the 12 seeded demo memories already in Meko. Check the queue loads. Do not open a terminal on stage. Do not show a login screen, a loading spinner, or code.
+
+CUE: The demo below is only what the Phase 9 QA report proves works: `npm test` 25 of 25 pass, live end-to-end pass against real Meko, Playwright 22 of 22 checks pass, 0 console errors, desktop and 390 px mobile. Every number in this section comes from that QA run.
+
+### Beat 1 - A repeat ticket arrives (queue screen, about 15 sec)
+
+SAY: "Here is the queue. A new ticket just arrived: 'Checkout button does nothing on Safari', from Northwind Retail."
+
+CUE: Click the new ticket to open it. Point at the title, the customer name, and the channel (email). The ticket is a repeat of seed-01, a past resolution stored in Meko as a demo memory.
+
+CUE: The team solved this a month ago. The question, left hanging for the room, is whether the desk knows it too.
+
+### Beat 2 - Memory search finds the past fix (ticket detail, about 25 sec)
+
+SAY: "I open the ticket, and the desk searches Meko shared memory. It finds 5 matches. The top match is seed-01, the Safari checkout fix, at about 0.74. The next best scores 0.33."
+
+CUE: Click Search, or show the search results already on screen. Point at the relevance score next to seed-01. Read the two numbers aloud, slowly. Do not round 0.74 to "a perfect match". It is a strong match, not a certain one.
+
+NOTE: The exact figures from the Phase 9 live re-verification are seed-01 relevance 0.7365 and next best 0.3255, with 5 matches. The `npm test` live happy path measured seed-01 at 0.7470. Use "~0.74" on stage and give the exact figure if asked.
+
+CUE: Say nothing here. Let the score do the work: this was not an answer from a help article, it was a resolution the team itself stored.
+
+### Beat 3 - Read the trace, apply the fix, adapt the draft (ticket detail, about 25 sec)
+
+SAY: "Here is the decision trace."
+
+CUE: Scroll the trace spine, top to bottom. Point at the diagnosis step: Safari blocks third-party cookies by default, which breaks the payment iframe session. Then point at the fix step: set SameSite=None; Secure on the session cookie, plus a Safari fallback redirect.
+
+SAY: "I click Apply this fix. The desk drafts the reply from the trace. I edit one line for this customer, then I send it."
+
+CUE: Click "Apply this fix". Show the draft filled with the stored fix. Edit one visible line. Click Send. Do not claim the draft needed no edit. The edit is the point: the agent adapts the fix, the memory does not replace the agent.
+
+CUE: If you open the conversation log, say this first: "Meko writes conversation turns in the background, so a turn can take about 30 seconds to show up here." In the Playwright QA run the turn appeared 7.9 seconds after opening the log. In earlier runs it took about 25 to 35 seconds. The log polls every 5 seconds for up to 45 seconds, and a Refresh button re-reads it. Do not wait on stage in silence. Move on to Beat 4 and come back to the log only if it has landed.
+
+### Beat 4 - Resolve, store it back, watch the dashboard move (dashboard, about 25 sec)
+
+SAY: "I mark it resolved and store it back into Meko, with its full trace. The next agent will find this fix too."
+
+CUE: Click "Mark resolved and store". Then open the dashboard. Point at each number as you read it.
+
+SAY: "The dashboard moves from 0 to 1 resolved, reuse rate 100 percent, and 7 minutes saved. That 7 minutes is the 7-minute baseline minus this fast demo run's handle time."
+
+CUE: Say the baseline sentence in the same breath as the numbers. In real use, the number comes from real handle times in the session log.
+
+NOTE: This honesty matters. In the live end-to-end run the resolve took 0 minutes of handle time and showed 7 minutes saved. In the Playwright run it took 0.2 minutes and showed 6.8 minutes saved. The formula is per spec and disclosed in the README: baseline 7 minutes, per-ticket savings clamped at zero, computed from the session log, never hardcoded.
+
+SAY: "Now watch the loop close. I open a second identical ticket. It finds the memory we just stored."
+
+CUE: Open the second identical ticket. Show that the new memory appears in the search results. This is the proof the store-back step worked. In the Phase 9 live run, the second identical ticket found the new memory, with 5 matches.
+
+CUE: Pause here. The point is made without words: a repeat ticket starts from the fix that worked, the trace shows why, and the dashboard shows whether it keeps working. Then close the demo. Do not open the Memories list unless a judge asks. If asked, the list shows the 12 seeded resolutions plus the new one. One promoted probe memory from adapter testing is hidden from that list by design and never appears in search results.
+
+NOTE: Meko is the only store for memories. The backend is a thin Node server that speaks MCP directly over HTTPS with `fetch`, JSON-RPC, no MCP SDK. Meko MCP version 3.2.4, 57 tools, verified by the live spike on 29 Nov 2026. The key stays server-side in an environment variable and is never committed.
+
+## 4. Market
+
+SAY: "The category is large. Global help desk software is estimated at 15.6 billion dollars in 2026, growing to 38.3 billion by 2036. That is Future Market Insights, November 2026."
+
+SAY: "Estimate: 15 percent of that spend sits with small teams, a 2.34 billion dollar SAM, but bottom-up: 50,000 teams times 6 agents times 19 dollars a month times 12, or 68.4 million dollars a year. Our three-year target is 1,500 teams, 2.05 million dollars in ARR. That 15 percent is our assumption."
+
+CUE: Do not present the SAM as the target. The SAM shows the category is large. The bottom-up figure sets the plan. The gap between them is expected: top-down counts all help desk spend, including enterprise suites and voice infrastructure, while bottom-up counts only small SaaS teams at our 19-dollar price.
+
+NOTE: Year 1 is 100 teams, or 136,800 dollars in ARR (Estimate: 100 times 1,368 dollars per team per year). The beachhead is precise: small SaaS support teams of 3 to 10 agents, on email tickets, with the same 20 to 40 issues coming back every week, and no dedicated AI budget.
+
+NOTE: First-100 plan, from business-model.md: 20 teams from Demo Day and the HackerEarth page, 50 from direct outreach to 30 small SaaS teams in the YugabyteDB community and HackerEarth lists, and 30 from repo and video traffic after Demo Day. All 100 start on the Free tier. Target: 10 of the 100 on the Desk tier within 90 days, about 1,140 dollars per month at the 6-agent beachhead average (Estimate: 10 teams times 6 agents times 19 dollars).
+
+### Rivals, in one line each
+
+NOTE: Use these lines only if a judge asks about competition. Do not read all three on stage; the spoken pitch names no rival by name, to keep the 3-minute time.
+
+- Zendesk owns the beachhead's helpdesk today, and its Copilot add-on costs 50 dollars per agent per month on top of a 55-dollar Suite Team seat. It answers from docs. It does not keep the decision trace.
+- Intercom, now Fin, charges 0.99 dollars per Fin outcome on top of an 85-dollar Advanced seat. It resolves tickets. It does not show the agent's reasoning chain per ticket as an audit view.
+- Sierra and Decagon prove the AI support category is funded. Sierra raised a 1.75 billion dollar Series F on 23 November 2026 at a 30 billion dollar valuation. Decagon is valued at 4.5 billion dollars after a 250 million dollar Series D in January 2026. Both start at about 50,000 dollars a year and up, which prices out a 5-agent team. That price gap is our opening.
+
+NOTE: No rival in the 7-rival matrix publishes decision-trace memory or a show-your-work audit view as a product feature. That is the gap, and it is narrow: a feature gap, not a market gap. The competitor to watch is Zendesk, because it owns the ticket data and bought Forethought in March 2026, so it can add trace memory fastest.
+
+## 5. Why now
+
+SAY: "Meko is new, from 2026, and a Meko-native memory-first desk is genuinely unbuilt. Incumbents answer from help-center articles. We store the resolved ticket, with its trace, and replay it."
+
+CUE: Keep this section short. The demo already proved the "now". Do not repeat it.
+
+NOTE: The head start is about 6 to 12 months before an incumbent ships the same idea as a feature. That is our estimate.
+
+## 6. Ask
+
+SAY: "We ask for two things. First, the Grand prize, 4,000 dollars, for the whole score: Impact at 25 percent and Technical execution at 20 percent."
+
+SAY: "Second, the Best use of shared memory award, 1,000 dollars, for Use of Meko at 30 percent and Innovation at 15 percent. That is the award this product is built for."
+
+SAY: "With more time, we build what we left out: email ingestion, live chat, voice, billing, and multi-workspace, each when a real team asks for it."
+
+SAY: "Try it on your own support inbox. Free tier, one command, your own datapack. Solve it once. Never solve it twice."
+
+CUE: Stop. Do not add a closing slide after the tagline. Take questions.
+
+NOTE: The roadmap items are triggers, not missing features. The Won't list triggers, from MVP.md: email ingestion when a real team connects an inbox; live chat widget when the desk serves a public-facing site; voice channel when an enterprise pilot asks for it; billing and subscriptions at the first paying customer; multi-workspace support at the second team onboarded. None of them is needed to prove the idea or to score on any judging criterion.
+
+NOTE: Total prizes are 10,000 dollars in cash: Grand 4,000, Runner-up 2,500, Second runner-up 1,500, Best use of shared memory 1,000, People's Choice 1,000. Submit deadline is 17 Jan 2027, 23:59 PT, which is 18 Jan 2027, 14:59 WIB. Judging is 18 to 24 Jan 2027. Winners are announced in Feb 2027; no official date is published yet.
+
+## 7. Objection handling - short answers, for questions
+
+- Why you and not Zendesk or Intercom? They answer from docs and ticket history. They do not keep the reasoning that solved the ticket, and they do not show it per ticket. We store the trace and replay it. Zendesk Copilot costs 50 dollars per agent per month extra; our Desk tier is 19 dollars per agent per month.
+- What breaks first? Two honest limits, both disclosed in the README. First, Meko free-tier limits: 10 datapacks, 100 MB of knowledge base storage, 1,000 conversation turns, 10 million Workbench tokens, with Standard at 25 dollars per month after that. Second, conversation-write latency: Meko writes turns in the background, about 30 seconds, so the conversation log polls for up to 45 seconds and has a Refresh button.
+- How does it scale? One datapack per team, so each team's memory is separate by design. The backend is a thin adapter: one module talks to Meko, so a Meko change is a config change, not a rewrite. There is no model dependency in the product, and Meko is open source under Apache 2.0, so self-hosted Meko is a fallback.
+- How do you make money? Three tiers, anchored to sourced prices. Free is 0 dollars: 1 agent, 1 datapack, 100 stored memories. Desk is 19 dollars per agent per month, billed annually (23 dollars monthly): up to 10 agents, unlimited memories. Team is 45 dollars per agent per month, billed annually (54 dollars monthly): 11 to 50 agents, audit export and admin controls. No per-resolution fee: charging per resolution would tax the value memory creates.
+- What if Zendesk copies the trace? It can, and that is the top threat. Our defense is to ship first, win the Meko-native story, and stay cheap enough that a Zendesk customer keeps us as a sidecar beside its helpdesk instead of waiting for the bundle.
+- Is the demo real? Yes. The 12 seeded resolutions are labelled demo data, the search runs live against real Meko, the metrics are computed from the session log, and the QA report records `npm test` 25 of 25, live end-to-end pass, and Playwright 22 of 22.
+
+## Numbers to find
+
+- [Measured handle-time fall on a real support team: no real team has used the product yet, so no measured fall exists. Fill with the first pilot team's before and after average handle time.]
+- [First-contact resolution change on a real support team: not yet measured. Fill with the first pilot team's before and after first-contact resolution.]
+- [Number of teams who try the Free tier after Demo Day: counted after Demo Day from signups. Fill with the signup count and its source.]
+- [HackerEarth challenge page visitor count for ContextCon 2027: not published yet. Fill after Demo Day if HackerEarth publishes it.]
+- [Share of help desk spend held by teams under 50 agents, from a sourced report: the 15 percent used for the SAM is our assumption. Fill with a sourced share if a report publishes one.]
+- [Number of small SaaS companies with a 3 to 10 agent support team, by region, from a sourced count: the 50,000-team bottom-up figure is derived from a 604,880-company count of customer-experience technology users. Fill with a direct count if one is found.]
+- [Meko Standard plan limits beyond the free tier, such as memory operations per month, from the Meko pricing page: fill with the published limits.]
+- [Tickets per agent per month for a 3 to 10 agent SaaS team, from a sourced benchmark: the 100-tickets-per-agent estimate in business-model.md is derived from HDI workload data and adjusted down. Fill with a direct benchmark.]
+- [Free-to-paid conversion rate for per-seat SaaS at the 19-dollar price point, from a sourced benchmark: the 10-of-100 target is our target, not a benchmark. Fill with a sourced rate.]
+
+## Sources used in this pitch
+
+- Contest facts and judging weights: ContextCon 2027, YugabyteDB via HackerEarth, https://www.hackerearth.com/lp/challenges/contextcon (see HACKATHON.md).
+- Market size: Future Market Insights, via OpenPR, 19 Nov 2026, https://www.openpr.com/news/4694564/top-players-in-the-help-desk-software-market-fmi-forecasts-usd
+- Support benchmarks: Zendesk CX Trends 2026 and DXA/CMP 2026, via https://doitify.com/planning/kpi-examples-customer-support/ ; MetricNet 2025, via https://www.employee-monitoring.net/blog/customer-support-team-monitoring
+- Competitor prices: market-check.md, prices read 29 Nov 2026 (Zendesk, Intercom, Freshdesk, Help Scout, Sierra, Decagon, Forethought).
+- Sierra funding: 1.75 billion dollar Series F, 23 Nov 2026, at a 30 billion dollar valuation, via TechCrunch and sierra.ai (verified by the lead reviewer, see HACKATHON.md).
+- Meko free tier and Standard price: https://docs.mekodata.ai/use-meko/datapacks/ ; Meko open source: https://docs.mekodata.ai/llms-full.txt
+- Demo proof: build/already-solved/docs/qa-report.md (Phase 9, 29 Nov 2026): `npm test` 25 of 25, live end-to-end pass, Playwright 22 of 22.
+- Pricing, first-100 plan, and cost curve: docs/business-model.md. MVP scope and Won't list with triggers: docs/MVP.md. Brand and voice: docs/BRAND.md. Market figures and assumptions: docs/market-check.md.
