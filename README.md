@@ -24,7 +24,7 @@ Decision-trace memory plus a Show Your Work spine. Each resolution is stored as 
 
 ### Presentation - 10%
 
-The demo video is **not yet recorded** - it is Phase 13, planned 30 Nov to 1 Dec 2026, under 5 minutes, showing the full loop live against real Meko. This README is the written proof until then: every capability below links to the code, test, or QA report section that proves it, and the demo data table names exactly what the demo uses.
+The demo video is recorded: [video/demo.mp4](video/demo.mp4) (172 seconds, 2:52, 1920x1080, 30 fps, H.264 + AAC), showing the full loop live against real Meko, narrated in Andi's cloned voice. The Segment 10 narration states the true 5.3 minutes saved for the recorded run (7-minute baseline minus 1.7-minute handle time), so the video does not over-claim. Rehearsal notes live in [docs/rehearsal.md](docs/rehearsal.md).
 
 ## Ready now / Proof
 
@@ -56,7 +56,6 @@ All 6 Must features from the MVP (intake, Meko memory search with scores, apply/
 
 ### Not yet implemented
 
-- **Demo video.** Not recorded yet (Phase 13). Nothing in this README claims it exists.
 - Everything in the MVP Won't list (email ingestion, live chat widget, voice, multi-channel, SSO/roles, billing, multi-workspace, model choice) is out of scope by design, not missing. The list lives in MVP.md in the project folder ("Won't", 8 items with revisit triggers). None of it is presented as a feature here.
 
 ## Quick start
@@ -161,7 +160,7 @@ Every number below was observed in a run recorded in [docs/qa-report.md](docs/qa
 - Playwright (`qa/playwright-e2e.js`): **22/22 checks PASS** - 18 desktop (1280px) plus 3 mobile (390px) plus the console-error check. scrollWidth **390** on the queue, on an open ticket, and on the dashboard. Console errors: **0** across desktop and mobile.
 - Conversation log (F1): the sent turn appeared **7.9s** after opening the log in the QA run, with the waiting state shown and no manual re-toggle. Earlier runs observed about 25 to 35s.
 - Memories list cache (F5): cold 4.27s, cached 0.0018s, `?refresh=1` 2.10s by curl; in the UI, first visit 5.3s, second visit 0.1s, manual Refresh 1.8s.
-- Minutes saved: `max(0, 7 - handle minutes)` per memory-resolved ticket only (fresh solves save 0), handle time from intake to resolve, rounded to one decimal ([server/lib/metrics.js](server/lib/metrics.js)). Honest note: scripted resolves are fast, so they show nearly the full 7 minutes - the live-E2E resolve took 0 minutes of handle time and showed 7 minutes saved, the QA resolve took 0.2 minutes and showed 6.8 minutes saved, for seconds of actual work. The formula is per spec and disclosed, but the demo video (Phase 13) must pace resolves realistically or have the narrator note the 7-minute baseline, so the demo does not over-claim.
+- Minutes saved: `max(0, 7 - handle minutes)` per memory-resolved ticket only (fresh solves save 0), handle time from intake to resolve, rounded to one decimal ([server/lib/metrics.js](server/lib/metrics.js)). Honest note: scripted resolves are fast, so they show nearly the full 7 minutes - the live-E2E resolve took 0 minutes of handle time and showed 7 minutes saved, the QA resolve took 0.2 minutes and showed 6.8 minutes saved, for seconds of actual work. The formula is per spec and disclosed. The demo video (Phase 13) paces the resolve realistically and the narrator states the 7-minute baseline in the same breath as the numbers, and the recorded run shows 5.3 minutes saved for its 1.7-minute handle time, so the video does not over-claim.
 - Datapack after the Phase 9 cleanups: 12 regular memories (exactly the 12 demo resolutions), 1 promoted memory (the undeletable PROBE4 probe artifact, see below), no test-only memories left (verified by re-list after each cleanup).
 
 ## Honest limits
