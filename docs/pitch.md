@@ -2,14 +2,15 @@
 
 - Presenter: Andi Pangeran Maulana, solo, "Andi's Team"
 - Event: ContextCon 2027, Final Demo Day, live online. A video never replaces this pitch.
-- Spoken time: about 3 minutes (505 spoken words; about 3 min 20 sec at 150 words per minute). The text below is the full story plus speaker cues.
+- Spoken time: about 3 minutes (511 spoken words; about 3 min 24 sec at 150 words per minute). The text below is the full story plus speaker cues.
 - Product: already-solved, a memory-first support desk. Repo: https://github.com/andiPangeranm142/already-solved
 - Tagline: Solve it once. Never solve it twice.
-- Timing plan (measured 29 Nov 2026 rehearsal, script word count at 150 words per minute): Problem about 27 sec, Who about 31 sec, Demo 100 sec on stage (about 60 sec spoken plus about 40 sec of clicks and pauses), Market about 32 sec, Why now about 12 sec, Ask about 41 sec. Stage total about 242 sec (about 4 min). Spoken words alone are 505, about 3 min 20 sec; the demo section already contains 60 sec of that speech, so the stage total is speech plus the demo's non-speech time, not speech plus a separate 100 sec. The earlier plan understated Who (15 sec planned vs 31 sec spoken) and Ask (20 sec planned vs 41 sec spoken).
+- Timing plan (measured 29 Nov 2026 rehearsal, script word count at 150 words per minute): Problem about 27 sec, Who about 31 sec, Demo 100 sec on stage (about 62 sec spoken plus about 38 sec of clicks and pauses), Market about 32 sec, Why now about 12 sec, Ask about 41 sec. Stage total about 244 sec (about 4 min 04 sec). Spoken words alone are 511, about 3 min 24 sec; the demo section already contains 62 sec of that speech, so the stage total is speech plus the demo's non-speech time, not speech plus a separate 100 sec. The earlier plan understated Who (15 sec planned vs 31 sec spoken) and Ask (20 sec planned vs 41 sec spoken). Live-read numbers (Beat 2 scores, Beat 4 minutes saved) add about 2 sec each on top of the SAY count.
 
 ## How to use this file
 
-- Lines marked SAY are spoken, word for word, in order. They total 505 words.
+- Lines marked SAY are spoken, word for word, in order. They total 511 words.
+- Two beats are live-read, not memorised numbers: in Beat 2 the two relevance scores, and in Beat 4 the minutes saved, are read aloud from the screen at the CUE. Never quote those numbers from memory — a live run can differ from any rehearsal run. The spoken number itself is not counted in the SAY word total below; allow about 2 seconds for reading it.
 - Lines marked CUE are not spoken. They tell the presenter where to click, where to pause, and what to point at.
 - Lines marked NOTE are facts for questions after the pitch. Do not read them aloud unless a judge asks.
 - The demo is shown live, then explained. Never explain first and show second.
@@ -53,13 +54,13 @@ CUE: The team solved this a month ago. The question, left hanging for the room, 
 
 ### Beat 2 - Memory search finds the past fix (ticket detail, about 25 sec)
 
-SAY: "I open the ticket, and the desk searches Meko shared memory. It finds 5 matches. The top match is seed-01, the Safari checkout fix, at about 0.74. The next best scores 0.33."
+SAY: "I open the ticket, and the desk searches Meko shared memory. It finds 5 matches. The top match is seed-01, the Safari checkout fix."
 
-CUE: Click Search, or show the search results already on screen. Point at the relevance score next to seed-01. Read the two numbers aloud, slowly. Do not round 0.74 to "a perfect match". It is a strong match, not a certain one.
+CUE: Click Search, or show the search results already on screen. Point at the relevance score next to seed-01. Read it aloud, slowly, then read the next-best score. Read what is on screen — do not quote a number from memory. Do not round the top score to "a perfect match". It is a strong match, not a certain one.
 
-NOTE: The exact figures from the Phase 9 live re-verification are seed-01 relevance 0.7365 and next best 0.3255, with 5 matches. The `npm test` live happy path measured seed-01 at 0.7470. Use "~0.74" on stage and give the exact figure if asked.
+SAY: "That gap is the point: this was not an answer from a help article, it was a resolution the team itself stored."
 
-CUE: Say nothing here. Let the score do the work: this was not an answer from a help article, it was a resolution the team itself stored.
+NOTE: Live-read rule, 29 Nov 2026: the two scores are read from the screen, never quoted from memory — a live run can differ from any rehearsal run, and an orphan memory once outranked seed-01 (see rehearsal.md §1). Expected range on a clean datapack, from every run so far: top score about 0.74 (observed 0.73–0.75) and next best about 0.33 (observed 0.32–0.35), with 5 matches. Exact figures for questions: Phase 9 live re-verification seed-01 0.7365, next best 0.3255; `npm test` live happy path seed-01 0.7470.
 
 ### Beat 3 - Read the trace, apply the fix, adapt the draft (ticket detail, about 25 sec)
 
@@ -79,11 +80,15 @@ SAY: "I mark it resolved and store it back into Meko, with its full trace. The n
 
 CUE: Click "Mark resolved and store". Then open the dashboard. Point at each number as you read it.
 
-SAY: "The dashboard moves from 0 to 1 resolved, reuse rate 100 percent, and 7 minutes saved. That 7 minutes is the 7-minute baseline minus this fast demo run's handle time."
+SAY: "The dashboard moves from 0 to 1 resolved, reuse rate 100 percent."
 
-CUE: Say the baseline sentence in the same breath as the numbers. In real use, the number comes from real handle times in the session log.
+CUE: Point at minutes saved. Read the number on screen aloud, slowly. Read what is on screen — do not quote 7 from memory. A fast run shows close to 7; a slower run, like the video's 1.7-minute handle, shows less.
 
-NOTE: This honesty matters. In the live end-to-end run the resolve took 0 minutes of handle time and showed 7 minutes saved. In the Playwright run it took 0.2 minutes and showed 6.8 minutes saved. The formula is per spec and disclosed in the README: baseline 7 minutes, per-ticket savings clamped at zero, computed from the session log, never hardcoded.
+SAY: "That is the 7-minute baseline minus this run's handle time."
+
+CUE: Say the baseline sentence in the same breath as the number you just read. In real use, the number comes from real handle times in the session log.
+
+NOTE: Live-read rule, 29 Nov 2026: minutes saved is read from the dashboard, never quoted from memory — it depends on this run's handle time. This honesty matters. In the live end-to-end run the resolve took 0 minutes of handle time and showed 7 minutes saved. In the Playwright run it took 0.2 minutes and showed 6.8 minutes saved. In the video run it took 1.7 minutes and showed 5.3 minutes saved. The formula is per spec and disclosed in the README: baseline 7 minutes, per-ticket savings clamped at zero, computed from the session log, never hardcoded.
 
 SAY: "Now watch the loop close. I open a second identical ticket. It finds the memory we just stored."
 
