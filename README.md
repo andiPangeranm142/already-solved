@@ -181,5 +181,5 @@ Every number below was observed in a run recorded in [docs/qa-report.md](docs/qa
 ## Numbers to find
 
 - [Reuse rate and minutes saved from a real support team using the desk for a week - no pilot team yet, so no real-team numbers exist]
-- [Meko Standard plan: exact memory operations and conversation turns included per month, from the Meko pricing page]
+- [x] Meko Standard plan: exact memory operations and conversation turns — RESOLVED 29 Nov 2026 from the official Meko pricing page and usage quotas: Free is a one-time allowance for the life of the account (10 datapacks, 100 MB knowledge storage, 1,000 conversation turns, 10,000 memory adds, 1,000 memory searches, 1,000 knowledge base searches, 10M Workbench tokens). Standard is $25/month (50 datapacks, 5 GB, 10,000 turns, 30,000 adds, 5,000 memory searches, 5,000 KB searches, 50M tokens), limits reset each calendar month.
 - [First-contact resolution and repeat-contact benchmarks for SaaS support teams specifically, not all industries]

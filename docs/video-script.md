@@ -3,8 +3,8 @@
 - Product: already-solved, a memory-first support desk
 - Event: ContextCon 2027, Final Demo Day
 - Format: 16:9, 1080p, target 2:30 to 3:00, hard limit under 5 minutes
-- Total runtime: 2 minutes 56 seconds (176 seconds)
-- Total narration: 300 words, about 120.0 seconds spoken at 150 words per minute
+- Total runtime: 2 minutes 52 seconds (172 seconds)
+- Total narration: 301 words, about 120.4 seconds spoken at 150 words per minute
 - Remaining runtime: about 56.0 seconds of picture time, reading time, clicks, holds, and the 2-second silence in Segment 11
 - Narration: English, in Andi's cloned voice. Short simple sentences, written for the ear.
 - Subtitles: English, identical to the narration, word for word. See the subtitle text below.
@@ -16,7 +16,7 @@
 
 - One numbered segment per shot. Segment numbers match the shot numbers in `docs/storyboard.md`.
 - Each segment lists the shot time, the narration as spoken, the word count, the estimated spoken time at 150 words per minute, the on-screen text for that shot, and the subtitle text.
-- The subtitle text is identical to the narration for every segment. Numbers in subtitles are written as spoken: "0.74", "100 percent", "25 of 25".
+- The subtitle text is identical to the narration for every segment. Numbers in subtitles are written as spoken: "0.75", "100 percent", "25 of 25".
 - The narrator says the 7-minute baseline sentence in Segment 10 in the same breath as the dashboard numbers, with no cut between them. That sentence is never separated from the numbers in the edit.
 - The narrator says the demo data line once, in Segment 4, plainly: "These are demo tickets."
 - The conversation log is never mentioned. No segment opens it, describes it, or promises it.
@@ -65,13 +65,13 @@ Narration: "Here is the queue. A new ticket just arrived. Checkout button does n
 
 ### Segment 5, Shot 5, 0:39-0:59, Beat 2, memory search finds the past fix
 
-Narration: "The desk searches Meko shared memory. It finds five matches. The top match is seed-01, the Safari checkout fix, at about 0.74. The next best scores 0.33."
+Narration: "The desk searches Meko shared memory. It finds five matches. The top match is seed-01, the Safari checkout fix, at about 0.75. The next best scores 0.39."
 
 - Word count: 27
 - Spoken time at 150 words per minute: 10.8 seconds
 - Shot time: 20 seconds. The extra 7.6 seconds are the search and the 8-second hold on the two scores so the viewer can read them.
-- On-screen text: match card "seed-01", relevance "~0.74", second match "0.33". Overlay, lower third, after the scores land: "5 matches. Top match: seed-01."
-- Subtitle text: "The desk searches Meko shared memory. It finds five matches. The top match is seed-01, the Safari checkout fix, at about 0.74. The next best scores 0.33."
+- On-screen text: match card "seed-01", relevance "~0.75", second match "0.39". Overlay, lower third, after the scores land: "5 matches. Top match: seed-01."
+- Subtitle text: "The desk searches Meko shared memory. It finds five matches. The top match is seed-01, the Safari checkout fix, at about 0.75. The next best scores 0.39."
 
 ### Segment 6, Shot 6, 0:59-1:19, Beat 3 part 1, read the trace
 
@@ -167,13 +167,13 @@ Narration: "Try it on your own support inbox. Free tier, one command, your own d
 | 7 | 15 sec | 22 | 8.8 sec |
 | 8 | 12 sec | 23 | 9.2 sec |
 | 9 | 16 sec | 29 | 11.6 sec |
-| 10 | 17 sec | 31 | 12.4 sec |
+| 10 | 17 sec | 32 | 12.8 sec |
 | 11 | 17 sec | 27 | 10.8 sec |
 | 12 | 10 sec | 19 | 7.6 sec |
 | 13 | 10 sec | 21 | 8.4 sec |
-| Total | 176 sec, 2 min 56 sec | 300 | 120.0 sec |
+| Total | 172 sec, 2 min 52 sec | 301 | 120.4 sec |
 
-Total runtime is 2 minutes 56 seconds, inside the 2:30 to 3:00 target and under the 5-minute limit. Spoken time is 120.0 seconds. The other 56.0 seconds are picture holds, reading time, clicks, and the 2-second silence in Segment 11. If the recorded narration runs slower than 150 words per minute, the picture holds shrink first. No segment is cut and no shot is dropped to fit the time.
+Total runtime is 2 minutes 52 seconds, inside the 2:30 to 3:00 target and under the 5-minute limit. Spoken time is 120.4 seconds. The other 51.6 seconds are picture holds, reading time, clicks, and the 2-second silence in Segment 11. If the recorded narration runs slower than 150 words per minute, the picture holds shrink first. No segment is cut and no shot is dropped to fit the time.
 
 ## Subtitle text, complete
 
@@ -183,7 +183,7 @@ The subtitle text below is identical to the narration, segment by segment. It is
 2. This is already-solved. Solve it once. Never solve it twice.
 3. Support teams solve the same issue twice. Then ten times. Then fifty times. Each time, the agent starts from zero.
 4. Here is the queue. A new ticket just arrived. Checkout button does nothing on Safari. It comes from Northwind Retail, by email. These are demo tickets. The team solved this one a month ago.
-5. The desk searches Meko shared memory. It finds five matches. The top match is seed-01, the Safari checkout fix, at about 0.74. The next best scores 0.33.
+5. The desk searches Meko shared memory. It finds five matches. The top match is seed-01, the Safari checkout fix, at about 0.75. The next best scores 0.39.
 6. Here is the decision trace. Safari blocks third-party cookies by default. That breaks the payment iframe session. The fix sets SameSite None, Secure, on the session cookie, plus a Safari fallback redirect.
 7. I click Apply this fix. The desk drafts the reply from the trace. The draft carries the stored fix, word for word.
 8. I edit one line for this customer. Then I send it. The agent adapts the fix. The memory does not replace the agent.
@@ -199,7 +199,7 @@ The subtitle text below is identical to the narration, segment by segment. It is
 - Shot 2: "already-solved" / "Solve it once. Never solve it twice." / "Andi Pangeran Maulana, Andi's Team" / "https://github.com/andiPangeranm142/already-solved"
 - Shot 3: "For a support lead with 3 to 10 agents."
 - Shot 4: ticket title, customer, channel, and "Demo data" badge, as shown in the live app. No added overlay.
-- Shot 5: "seed-01", "~0.74", "0.33", "5 matches. Top match: seed-01."
+- Shot 5: "seed-01", "~0.75", "0.39", "5 matches. Top match: seed-01."
 - Shot 6: trace diagnosis and fix text, as shown in the live app.
 - Shot 7: "Apply this fix", draft reply, "The draft comes from the trace."
 - Shot 8: the edited line, as typed in the live draft. Sent state.
@@ -213,7 +213,7 @@ The subtitle text below is identical to the narration, segment by segment. It is
 
 Every number in this script comes from the QA report or the pitch. Nothing is invented. No customer, quote, or testimonial is invented.
 
-- Seed-01 relevance about 0.74, next best 0.33, 5 matches. Exact live figures: seed-01 0.7365, next best 0.3255, live re-verification; seed-01 0.7470 in the `npm test` live happy path. Source: `docs/qa-report.md`.
+- Seed-01 relevance about 0.75, next best 0.39, 5 matches (recorded video run 6). Exact live figures: seed-01 0.7365, next best 0.3255, live re-verification; seed-01 0.7470 in the `npm test` live happy path. Source: `docs/qa-report.md`.
 - Dashboard: the video's recorded demo run shows 0 to 1 resolved, reuse rate 100 percent, 5.3 minutes saved with a 1.7-minute handle time. An earlier live end-to-end run showed 7 minutes saved with a 0-minute handle time; the Playwright run showed 6.8 minutes saved with a 0.2-minute handle time. Formula: 7-minute baseline minus handle minutes, per-ticket savings clamped at zero, computed from the session log. Source: `docs/qa-report.md`.
 - Tests: `npm test` 25 of 25 pass, Playwright 22 of 22 pass, 0 console errors. Source: `docs/qa-report.md`.
 - Demo data: 12 seeded resolutions, labelled "Demo data". The script says so once, plainly, in Segment 4. Source: `docs/pitch.md`.
@@ -223,7 +223,7 @@ Every number in this script comes from the QA report or the pitch. Nothing is in
 ## Voice direction
 
 - Voice: Andi's cloned voice, one WAV per segment, generated from this script.
-- Delivery: calm and plain, matching the brand voice. Short sentences, natural pauses at each full stop. No rush on the numbers. Read "0.74" slowly, as "zero point seven four". Read "100 percent" as written. Read the baseline sentence in Segment 10 at the same pace as the numbers before it, in one breath, with no pause that lets the edit split it.
+- Delivery: calm and plain, matching the brand voice. Short sentences, natural pauses at each full stop. No rush on the numbers. Read "0.75" slowly, as "zero point seven five". Read "100 percent" as written. Read the baseline sentence in Segment 10 at the same pace as the numbers before it, in one breath, with no pause that lets the edit split it.
 - The 2-second silence in Segment 11 sits after "It finds the memory we just stored." It is silence in the narration track, not a missing line. The subtitle cue for Segment 11 covers the full spoken lines only, and does not extend a subtitle across the silence as if words were spoken there. Time the cue to the audio, not to the shot.
 
 ## Approval

@@ -16,7 +16,7 @@ Here is the queue. A new ticket just arrived. Checkout button does nothing on Sa
 
 5
 00:00:36,400 --> 00:00:48,160
-The desk searches Meko shared memory. It finds five matches. The top match is seed-01, the Safari checkout fix, at about 0.74. The next best scores 0.33.
+The desk searches Meko shared memory. It finds five matches. The top match is seed-01, the Safari checkout fix, at about 0.75. The next best scores 0.39.
 
 6
 00:00:56,400 --> 00:01:08,880
