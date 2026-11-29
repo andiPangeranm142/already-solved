@@ -214,7 +214,7 @@ The subtitle text below is identical to the narration, segment by segment. It is
 Every number in this script comes from the QA report or the pitch. Nothing is invented. No customer, quote, or testimonial is invented.
 
 - Seed-01 relevance about 0.74, next best 0.33, 5 matches. Exact live figures: seed-01 0.7365, next best 0.3255, live re-verification; seed-01 0.7470 in the `npm test` live happy path. Source: `docs/qa-report.md`.
-- Dashboard: 0 to 1 resolved, reuse rate 100 percent, 7 minutes saved in the live end-to-end run; 6.8 minutes saved in the Playwright run, with 0.2 minutes handle time. Formula: 7-minute baseline minus handle minutes, per-ticket savings clamped at zero, computed from the session log. Source: `docs/qa-report.md`.
+- Dashboard: the video's recorded demo run shows 0 to 1 resolved, reuse rate 100 percent, 5.3 minutes saved with a 1.7-minute handle time. An earlier live end-to-end run showed 7 minutes saved with a 0-minute handle time; the Playwright run showed 6.8 minutes saved with a 0.2-minute handle time. Formula: 7-minute baseline minus handle minutes, per-ticket savings clamped at zero, computed from the session log. Source: `docs/qa-report.md`.
 - Tests: `npm test` 25 of 25 pass, Playwright 22 of 22 pass, 0 console errors. Source: `docs/qa-report.md`.
 - Demo data: 12 seeded resolutions, labelled "Demo data". The script says so once, plainly, in Segment 4. Source: `docs/pitch.md`.
 - Median handle time about 7 minutes, the baseline: DXA and CMP 2026 data, via doitify.com. Source: `docs/pitch.md`.
