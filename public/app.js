@@ -13,6 +13,11 @@ const state = {
   metrics: null,
   health: null,
   busy: {},
+  currentAgent: 'raka',
+  agents: [
+    { id: 'raka', name: 'Raka', role: 'Support agent', focus: 'Billing, checkout and account issues' },
+    { id: 'maya', name: 'Maya', role: 'Support agent', focus: 'Technical issues, sync and integrations' },
+  ],
 };
 
 function escapeHtml(value) {
@@ -111,13 +116,51 @@ async function loadHealth() {
   }
 }
 
+// --- Agents -----------------------------------------------------------------
+// Two desk agents share one Meko datapack. The switcher changes whose
+// queue is shown and who new tickets belong to; it never changes the
+// memory both agents read from and write to.
+
+function agentName(agentId) {
+  const found = state.agents.find((a) => a.id === agentId);
+  return found ? found.name : agentId || 'Raka';
+}
+
+async function loadAgents() {
+  try {
+    const data = await api('/api/agents');
+    if (Array.isArray(data.agents) && data.agents.length > 0) state.agents = data.agents;
+  } catch {
+    // The hardcoded fallback in state.agents covers a failed fetch.
+  }
+  renderAgentSwitcher();
+}
+
+function renderAgentSwitcher() {
+  document.querySelectorAll('#agentSwitcher [data-agent-id]').forEach((btn) => {
+    btn.classList.toggle('is-active', btn.dataset.agentId === state.currentAgent);
+  });
+}
+
+function switchAgent(agentId) {
+  if (!state.agents.some((a) => a.id === agentId) || agentId === state.currentAgent) return;
+  state.currentAgent = agentId;
+  state.selectedId = null;
+  state.selectedTicket = null;
+  $('ticketEmpty').hidden = false;
+  $('ticketDetail').hidden = true;
+  renderAgentSwitcher();
+  loadTickets();
+  showToast('Now working as ' + agentName(agentId) + '. Queue shows ' + agentName(agentId) + '’s tickets; memory is shared with the whole team.');
+}
+
 // --- Queue ------------------------------------------------------------------
 
 async function loadTickets() {
   const list = $('ticketList');
   list.innerHTML = '<li class="list-loading">Loading tickets…</li>';
   try {
-    const data = await api('/api/tickets');
+    const data = await api('/api/tickets?agent=' + encodeURIComponent(state.currentAgent));
     state.tickets = data.tickets || [];
     renderTicketList();
   } catch (err) {
@@ -161,6 +204,7 @@ async function selectTicket(id) {
 function renderTicketDetail() {
   const t = state.selectedTicket;
   if (!t) return;
+  $('ticketAgent').textContent = 'Agent ' + agentName(t.agentId);
   $('ticketChannel').textContent = t.channel;
   $('ticketCustomer').textContent = t.customer;
   $('ticketAge').textContent = timeAgo(t.createdAt);
@@ -205,9 +249,13 @@ function renderMatches(t) {
     const low = m.score !== null && m.score < 0.2;
     const demo = m.metadata && m.metadata.demo;
     const applied = t.appliedMemoryId === m.memoryId;
+    const storedBy = m.storedByAgent;
+    const crossAgent = m.crossAgent === true;
     return '<article class="match-card' + (applied ? ' is-applied' : '') + '">' +
       '<h4>' + escapeHtml(m.title) + ' ' + (demo ? '<span class="demo-badge">Demo data</span>' : '') + '</h4>' +
-      '<p><span class="match-score' + (low ? ' low' : '') + '">relevance ' + (m.score === null ? 'n/a' : m.score.toFixed(2)) + '</span>' + (low ? ' — low match, read the fix before applying it.' : '') + '</p>' +
+      '<p><span class="match-score' + (low ? ' low' : '') + '">relevance ' + (m.score === null ? 'n/a' : m.score.toFixed(2)) + '</span>' + (low ? ' - low match, read the fix before applying it.' : '') + '</p>' +
+      (storedBy ? '<p class="match-stored-by">Stored by ' + escapeHtml(storedBy.name) + (crossAgent ? ' <span class="cross-agent-badge">Cross-agent reuse</span>' : '') + '</p>' : '') +
+      (crossAgent ? '<p class="match-cross-note">This fix was stored by another agent. Applying it reuses shared team memory.</p>' : '') +
       '<p class="match-fix">' + escapeHtml(m.trace.fix || m.text.slice(0, 280)) + '</p>' +
       '<p class="match-meta">Memory <code>' + escapeHtml(m.memoryId) + '</code>' + (m.createdAt ? ' · stored ' + escapeHtml(formatTime(m.createdAt)) : '') + '</p>' +
       (applied ? '<p class="match-applied">Applied to the draft reply.</p>' : '') +
@@ -247,6 +295,7 @@ const TRACE_LABELS = {
   'conversation-failed': 'Conversation failed',
   'memory-search': 'Memory search',
   'fix-applied': 'Fix applied',
+  'cross-agent-reuse': 'Fix reused across agents',
   'draft-edited': 'Draft edited',
   'reply-sent': 'Reply sent',
   'resolution-stored': 'Resolution stored',
@@ -603,9 +652,11 @@ function renderMemories() {
   }
   box.innerHTML = state.memories.map((m) => {
     const demo = m.metadata && m.metadata.demo;
+    const storedBy = m.storedByAgent;
     return '<article class="memory-item">' +
       '<h3>' + escapeHtml(m.trace.title || 'Stored resolution') + ' ' + (demo ? '<span class="demo-badge">Demo data</span>' : '') + (m.promoted ? ' <span class="demo-badge">Promoted</span>' : '') + '</h3>' +
       '<p class="match-fix">' + escapeHtml(m.trace.fix || m.text.slice(0, 280)) + '</p>' +
+      (storedBy ? '<p class="match-stored-by">Stored by ' + escapeHtml(storedBy.name) + '</p>' : '') +
       '<p class="match-meta"><span>Memory <code>' + escapeHtml(m.id) + '</code></span>' + (m.createdAt ? '<span>stored ' + escapeHtml(formatTime(m.createdAt)) + '</span>' : '') + (m.metadata && m.metadata.customer ? '<span>' + escapeHtml(m.metadata.customer) + '</span>' : '') + '</p>' +
       '<div class="match-actions"><button class="btn btn-secondary btn-small" type="button" data-action="open-memory" data-memory-id="' + escapeHtml(m.id) + '">Open trace</button></div>' +
       '</article>';
@@ -684,6 +735,7 @@ async function createTicket(event) {
       method: 'POST',
       body: JSON.stringify({
         title,
+        agentId: state.currentAgent,
         customer: $('newCustomer').value.trim(),
         channel: $('newChannel').value,
         description,
@@ -743,8 +795,9 @@ function switchView(view) {
 // --- Wiring -----------------------------------------------------------------------
 
 document.addEventListener('click', (event) => {
-  const target = event.target.closest('[data-action], [data-ticket-id], [data-view]');
+  const target = event.target.closest('[data-action], [data-ticket-id], [data-view], [data-agent-id]');
   if (!target) return;
+  if (target.dataset.agentId) { switchAgent(target.dataset.agentId); return; }
   if (target.dataset.view) { switchView(target.dataset.view); return; }
   if (target.dataset.ticketId) { selectTicket(target.dataset.ticketId); return; }
   const action = target.dataset.action;
@@ -782,5 +835,6 @@ document.addEventListener('keydown', (event) => {
 // --- Boot -------------------------------------------------------------------------
 
 loadHealth();
+loadAgents();
 loadTickets();
 loadMetrics();

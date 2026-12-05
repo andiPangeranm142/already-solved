@@ -8,7 +8,7 @@ already-solved is a memory-first support desk for [ContextCon 2027](https://www.
 
 ### Use of Meko - 30%
 
-Memory is the product, not a feature. Every step of the loop runs through Meko tools: intake opens a Meko conversation (`conversation_create`), search runs `memory_search`, apply reads the stored fix with `memory_get_by_id`, send logs the turn with `conversation_add_message`, resolve stores the full trace with `memory_add`, promote moves a proven memory to shared knowledge with `memory_promote`, and correction uses `memory_update`. The adapter is [server/lib/meko.js](server/lib/meko.js): direct HTTPS JSON-RPC to the Meko MCP server (v3.2.4, 57 tools found in the Phase 1 spike), with SSE parsing and detection of validation errors hidden in HTTP-200 text responses. The frontend never sees the API key; the server holds it and exposes REST endpoints only. Live proof: the happy path ran against real Meko in `npm test` and in `scripts/live-e2e.js` - seed-01 matched at relevance 0.747 in the test run and 0.736 in the live-E2E run, the resolve stored a new memory, and a second identical ticket found that new memory ([docs/qa-report.md](docs/qa-report.md), "Full retest results"). Remove Meko and there is no product: no search, no stored fix, no trace.
+Memory is the product, not a feature. Every step of the loop runs through Meko tools: intake opens a Meko conversation (`conversation_create`), search runs `memory_search`, apply reads the stored fix with `memory_get_by_id`, send logs the turn with `conversation_add_message`, resolve stores the full trace with `memory_add`, promote moves a proven memory to shared knowledge with `memory_promote`, and correction uses `memory_update`. The adapter is [server/lib/meko.js](server/lib/meko.js): direct HTTPS JSON-RPC to the Meko MCP server (v3.2.4, 57 tools found in the Phase 1 spike), with SSE parsing and detection of validation errors hidden in HTTP-200 text responses. The frontend never sees the API key; the server holds it and exposes REST endpoints only. Live proof: the happy path ran against real Meko in `npm test` and in `scripts/live-e2e.js` - seed-01 matched at relevance 0.747 in the test run and 0.736 in the live-E2E run, the resolve stored a new memory, and a second identical ticket found that new memory ([docs/qa-report.md](docs/qa-report.md), "Full retest results"). Remove Meko and there is no product: no search, no stored fix, no trace. Two desk agents share that one datapack: Raka and Maya have separate queues, but every resolution either of them stores lands in the same shared memory with the storing agent recorded in its metadata, so the other agent finds it, sees "Stored by Raka", and the trace records the cross-agent reuse ([docs/two-agents.md](docs/two-agents.md)). That is collective memory you can watch happen, not a claim about it.
 
 ### Impact and usefulness - 25%
 
@@ -36,6 +36,7 @@ The demo video is recorded: [video/demo.mp4](video/demo.mp4) (172 seconds, 2:52,
 | Send the reply and log the turn with its reasoning to Meko | Working | [server/index.js](server/index.js) (`handleSendReply`); turn appeared in the log 7.9s after opening it in QA ([docs/qa-report.md](docs/qa-report.md), F1) |
 | Resolve and store the full trace as a new Meko memory | Working | [server/index.js](server/index.js) (`handleResolve`); live-E2E stored memory `a9743526-de81-474d-bf13-c00324ff6005` ([docs/qa-report.md](docs/qa-report.md)) |
 | A second identical ticket finds the newly stored memory | Working | Live-E2E: second ticket found the new memory, 5 matches ([docs/qa-report.md](docs/qa-report.md)) |
+| Two agents share one datapack, with cross-agent reuse visible | Working | Raka (billing, checkout, accounts) and Maya (technical, sync, integrations) have separate queues (`GET /api/tickets?agent=`); both read and write the same `meko_default_datapack`. Every stored resolution records its agent in Meko metadata (`agentId`, `agentName`); a match stored by the other agent shows "Stored by Raka" plus a "Cross-agent reuse" badge, and applying it writes a `cross-agent-reuse` step on the trace ([server/lib/agents.js](server/lib/agents.js); [docs/two-agents.md](docs/two-agents.md)). Mock proof in [tests/agents.test.js](tests/agents.test.js); live proof in `scripts/live-cross-agent-e2e.sh` |
 | Conversation log per ticket, with polling while Meko writes the turn | Working | [public/app.js](public/app.js) (`toggleConversationLog`, 5s poll, 45s cap, Refresh button); [server/index.js](server/index.js) (`handleGetConversation`) |
 | Correct a stored memory, with the correction on the ticket trace | Working | [server/index.js](server/index.js) (`handleUpdateMemory`); `memory_update` verified live in Phase 8 |
 | Promote a proven memory to the datapack knowledge base | Partial | [server/index.js](server/index.js) (`handlePromote`); see [Feature status](#feature-status) |
@@ -48,7 +49,7 @@ The demo video is recorded: [video/demo.mp4](video/demo.mp4) (172 seconds, 2:52,
 
 ### Working
 
-All 6 Must features from the MVP (intake, Meko memory search with scores, apply/adapt a past fix, decision-trace viewer, store the resolution back, memory health dashboard) and 2 of 3 Should features (conversation log, correct a stored memory). Full list with proof: see [Ready now / Proof](#ready-now--proof).
+All 6 Must features from the MVP (intake, Meko memory search with scores, apply/adapt a past fix, decision-trace viewer, store the resolution back, memory health dashboard) and 2 of 3 Should features (conversation log, correct a stored memory). Full list with proof: see [Ready now / Proof](#ready-now--proof). The desk also runs two agents (Raka and Maya) on one shared datapack, with per-agent queues and visible cross-agent reuse - the demo desk shows two agents to prove collective memory; the pricing tiers still start at 1 agent on Free (see [docs/pitch.md](docs/pitch.md)).
 
 ### Partial
 
@@ -82,7 +83,7 @@ MEKO_API_KEY=$(grep -o 'mko_tkn_[A-Za-z0-9]*' "$KEY_FILE")
 MEKO_API_KEY=$MEKO_API_KEY npm test
 ```
 
-What a judge sees first: the queue view with a health dot ("Memory connected" when Meko answers), a **Load demo data** button, and an empty ticket list. Press **Load demo data** (or run `MEKO_API_KEY=<key> npm run seed`) to store the 12 labelled demo resolutions in Meko. Then open a ticket about a Safari checkout button, a missing password-reset email, or any of the other demo issues, and watch it solve from memory. Demo entries are labelled "Demo data" in the UI and in the Meko metadata.
+What a judge sees first: the queue view with a health dot ("Memory connected" when Meko answers), an agent switcher (Raka / Maya - each agent's own queue, one shared memory), a **Load demo data** button, and an empty ticket list. Press **Load demo data** (or run `MEKO_API_KEY=<key> npm run seed`) to store the 12 labelled demo resolutions in Meko. Then open a ticket about a Safari checkout button, a missing password-reset email, or any of the other demo issues, and watch it solve from memory. Demo entries are labelled "Demo data" in the UI and in the Meko metadata.
 
 Tests:
 
@@ -110,13 +111,14 @@ Meko is the memory layer: every memory, conversation, and trace lives in the dat
 
 ### API
 
-15 paths, 16 method-plus-path routes, all in [server/index.js](server/index.js):
+16 paths, 17 method-plus-path routes, all in [server/index.js](server/index.js):
 
 | Method | Endpoint | What it does |
 |---|---|---|
 | GET | `/api/health` | Server plus Meko connection status and datapack |
-| GET | `/api/tickets` | List tickets, newest first |
-| POST | `/api/tickets` | Open a ticket (creates a Meko conversation) |
+| GET | `/api/agents` | The desk agents (Raka, Maya) with their roles |
+| GET | `/api/tickets` | List tickets, newest first (`?agent=raka` or `?agent=maya` filters to one agent's queue) |
+| POST | `/api/tickets` | Open a ticket (creates a Meko conversation); body may set `agentId` (`raka` or `maya`, defaults to `raka`) |
 | GET | `/api/tickets/:id` | One ticket with its trace |
 | POST | `/api/tickets/:id/search` | `memory_search` for past fixes, with relevance scores |
 | POST | `/api/tickets/:id/apply` | `memory_get_by_id` plus draft the reply from the stored fix |
@@ -177,6 +179,7 @@ Every number below was observed in a run recorded in [docs/qa-report.md](docs/qa
 - **Meko writes its own notes too.** Every `conversation_add_message` turn makes Meko auto-extract a short summary memory from the conversation. Those notes carry no fix, so the desk keeps them out of the past-fix list and the memory list (only stored resolutions, `kind: 'resolution'`, are shown there). They still count in the dashboard total, labelled "Memories in Meko (including Meko's auto notes)", because that number is Meko's own raw count.
 - **Out of scope by design.** No email ingestion, no live chat widget, no voice, no multi-channel (WhatsApp, social, SMS), no SSO or roles beyond Meko datapack roles, no billing or subscriptions, no multiple workspaces in one install, no model choice. The full Won't list with revisit triggers is in MVP.md in the project folder.
 - **No real customer data.** The 12 seeded resolutions are invented demo cases, labelled as such. They exist so the loop can be shown without a real support history.
+- **Local Node egress to Meko and Netlify is broken on this dev VM (5 Dec 2026).** Node `fetch` from this machine fails against `mcp.mekodata.ai` and `already-solved.netlify.app` ("fetch failed" / "Request was cancelled") while `curl` from the same machine reaches both fine and Node `fetch` reaches other hosts (example.com: 200). The deployed Netlify function is unaffected - its health check reports `meko=connected`. Consequence: the live happy-path test inside `npm test` cannot run from this VM right now; the mock suite (28 pass, 0 fail) is the local gate, and live proof runs against the Netlify deployment instead (`scripts/live-e2e.js` and `scripts/live-cross-agent-e2e.sh` are curl-based for exactly this reason). This is an environment limit, not a product bug, and it also affects the pre-existing live test, not only the new agent tests.
 
 ## Numbers to find
 

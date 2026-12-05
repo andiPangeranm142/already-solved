@@ -40,7 +40,12 @@
           <h2>Ticket queue</h2>
           <button class="btn btn-primary" id="newTicketBtn" type="button">New ticket</button>
         </div>
-        <p class="rail-note">Newest first. Pick a ticket to work it.</p>
+        <div class="agent-switcher" id="agentSwitcher" role="group" aria-label="Switch agent">
+          <span class="agent-switcher-label">Working as</span>
+          <button class="agent-btn is-active" data-agent-id="raka" type="button">Raka<span class="agent-btn-focus">Billing, checkout, accounts</span></button>
+          <button class="agent-btn" data-agent-id="maya" type="button">Maya<span class="agent-btn-focus">Technical, sync, integrations</span></button>
+        </div>
+        <p class="rail-note">Newest first. Pick a ticket to work it. Each agent has their own queue; both agents share the same Meko memory.</p>
         <ul class="ticket-list" id="ticketList" aria-live="polite"></ul>
         <div class="seed-box">
           <p class="seed-text">First time here? Load the twelve demo resolutions into memory, then open a matching ticket and watch it solve from memory.</p>
@@ -57,7 +62,7 @@
         <article class="ticket-detail" id="ticketDetail" hidden>
           <header class="ticket-head">
             <div>
-              <p class="ticket-kicker"><span id="ticketChannel"></span> · <span id="ticketCustomer"></span> · <span id="ticketAge"></span></p>
+              <p class="ticket-kicker"><span id="ticketAgent"></span> · <span id="ticketChannel"></span> · <span id="ticketCustomer"></span> · <span id="ticketAge"></span></p>
               <h2 id="ticketTitle"></h2>
             </div>
             <span class="status-pill" id="ticketStatus"></span>

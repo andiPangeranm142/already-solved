@@ -11,6 +11,7 @@ const crypto = require('crypto');
 
 const { createMekoClient, MekoError, isResolutionMemory } = require('./lib/meko');
 const { createStore } = require('./lib/store');
+const { AGENTS, getAgent, resolveAgentId, isValidAgentId, storedByFromMetadata } = require('./lib/agents');
 const { computeMetrics, handleMinutesBetween, minutesSavedForTicket, BASELINE_HANDLE_MINUTES } = require('./lib/metrics');
 const { SEED_TICKETS, buildMemoryText } = require('./lib/seed-data');
 
@@ -102,7 +103,18 @@ function buildDraftReply(ticket, trace) {
 }
 
 function publicTicket(ticket) {
+  // Tickets stored before agents existed carry no agentId; they belong
+  // to the default agent rather than to nobody.
+  if (ticket && !ticket.agentId) ticket.agentId = resolveAgentId(ticket.agentId);
   return ticket;
+}
+
+function storedByForMatch(match, ticketAgentId) {
+  const storedBy = storedByFromMetadata(match.metadata);
+  return {
+    storedByAgent: storedBy,
+    crossAgent: Boolean(storedBy && storedBy.id !== ticketAgentId),
+  };
 }
 
 function sendJson(res, status, body) {
@@ -209,15 +221,24 @@ async function handleHealth() {
   return health;
 }
 
-async function handleListTickets() {
+async function handleListAgents() {
+  return { agents: AGENTS };
+}
+
+async function handleListTickets(agentId) {
   const tickets = store.listTickets().slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  return { tickets };
+  // An unknown ?agent= value is ignored (full queue) rather than silently
+  // mapped to one agent's queue.
+  const filtered = agentId && isValidAgentId(agentId) ? tickets.filter((t) => resolveAgentId(t.agentId) === agentId) : tickets;
+  return { tickets: filtered.map(publicTicket) };
 }
 
 async function handleCreateTicket(body) {
   requireFields(body, ['title', 'description']);
+  const agent = getAgent(resolveAgentId(body.agentId));
   const ticket = {
     id: newTicketId(),
+    agentId: agent.id,
     title: body.title.trim(),
     customer: (body.customer || 'Unknown customer').trim() || 'Unknown customer',
     channel: (body.channel || 'email').trim() || 'email',
@@ -236,9 +257,9 @@ async function handleCreateTicket(body) {
     promoted: false,
     trace: [],
   };
-  traceStep(ticket, 'intake', 'Ticket opened: ' + ticket.title + ' (' + ticket.channel + ', ' + ticket.customer + ').');
+  traceStep(ticket, 'intake', 'Ticket opened by ' + agent.name + ': ' + ticket.title + ' (' + ticket.channel + ', ' + ticket.customer + ').');
   try {
-    const conv = await meko.createConversation('Ticket: ' + ticket.title, { ticketId: ticket.id });
+    const conv = await meko.createConversation('Ticket: ' + ticket.title, { ticketId: ticket.id, agentId: agent.id });
     ticket.conversationId = conv.id;
     traceStep(ticket, 'conversation', 'Trace conversation opened in Meko.', conv.id);
   } catch (err) {
@@ -253,7 +274,7 @@ async function handleCreateTicket(body) {
 async function handleGetTicket(id) {
   const ticket = store.getTicket(id);
   if (!ticket) throw httpError(404, 'NOT_FOUND', 'No ticket with id ' + id + ' exists.', 'Go back to the queue and pick a ticket from the list.');
-  return { ticket };
+  return { ticket: publicTicket(ticket) };
 }
 
 async function handleSearchTicket(id) {
@@ -270,6 +291,7 @@ async function handleSearchTicket(id) {
   const resolutions = results.filter(isResolutionMemory);
   ticket.matches = resolutions.map((m) => {
     const trace = parseMemoryText(m.text);
+    const attribution = storedByForMatch(m, resolveAgentId(ticket.agentId));
     return {
       memoryId: m.id,
       score: m.score,
@@ -278,16 +300,19 @@ async function handleSearchTicket(id) {
       text: m.text,
       trace,
       metadata: m.metadata || {},
+      storedByAgent: attribution.storedByAgent,
+      crossAgent: attribution.crossAgent,
       createdAt: m.createdAt,
     };
   });
   const top = ticket.matches[0];
+  const crossAgentTop = top && top.crossAgent ? top : null;
   traceStep(
     ticket,
     'memory-search',
     ticket.matches.length === 0
       ? 'Memory search ran. No past fix matches this ticket.'
-      : 'Memory search found ' + ticket.matches.length + ' past fix' + (ticket.matches.length === 1 ? '' : 'es') + '. Best match: "' + top.title + '" (relevance ' + (top.score === null ? 'n/a' : top.score.toFixed(2)) + ').',
+      : 'Memory search found ' + ticket.matches.length + ' past fix' + (ticket.matches.length === 1 ? '' : 'es') + '. Best match: "' + top.title + '" (relevance ' + (top.score === null ? 'n/a' : top.score.toFixed(2)) + ')' + (crossAgentTop ? ', stored by ' + crossAgentTop.storedByAgent.name + ': reuse across agents.' : '.'),
     conversationId,
   );
   store.saveTicket(ticket);
@@ -307,9 +332,14 @@ async function handleApply(id, body) {
     throw httpError(404, 'MEMORY_NOT_FOUND', 'Meko could not read that memory. It may have been deleted.', 'Run the memory search again and pick a match from the fresh results.');
   }
   const trace = parseMemoryText(memory.text);
+  const attribution = storedByForMatch(memory, resolveAgentId(ticket.agentId));
   ticket.appliedMemoryId = memory.id;
+  ticket.appliedMemoryStoredBy = attribution.storedByAgent;
   ticket.draftReply = buildDraftReply(ticket, trace);
   traceStep(ticket, 'fix-applied', 'Applied the stored fix from "' + (trace.title || memory.id) + '". The draft reply is ready to edit.', memory.id);
+  if (attribution.crossAgent) {
+    traceStep(ticket, 'cross-agent-reuse', 'Cross-agent reuse: this fix was stored by ' + attribution.storedByAgent.name + ' and is now solving ' + getAgent(resolveAgentId(ticket.agentId)).name + '’s ticket. One shared datapack, both agents.', memory.id);
+  }
   store.saveTicket(ticket);
   return { ticket };
 }
@@ -340,7 +370,7 @@ async function handleSendReply(id) {
     input: ticket.title + '. ' + ticket.description,
     output: ticket.draftReply,
     reasoning,
-    metadata: { ticketId: ticket.id, fromMemory: Boolean(ticket.appliedMemoryId) },
+    metadata: { ticketId: ticket.id, agentId: resolveAgentId(ticket.agentId), fromMemory: Boolean(ticket.appliedMemoryId) },
   });
   ticket.replySent = true;
   ticket.replySentAt = nowIso();
@@ -371,6 +401,7 @@ async function handleResolve(id, body) {
     'Outcome: ' + outcome,
   ].join('\n');
   const fromMemory = Boolean(ticket.appliedMemoryId);
+  const agent = getAgent(resolveAgentId(ticket.agentId));
   const { id: memoryId } = await meko.addMemory({
     text: memoryText,
     conversationId,
@@ -379,8 +410,11 @@ async function handleResolve(id, body) {
       ticketId: ticket.id,
       customer: ticket.customer,
       channel: ticket.channel,
+      agentId: agent.id,
+      agentName: agent.name,
       fromMemory,
       appliedMemoryId: ticket.appliedMemoryId || null,
+      appliedMemoryStoredBy: ticket.appliedMemoryStoredBy || null,
       demo: false,
     },
   });
@@ -392,6 +426,8 @@ async function handleResolve(id, body) {
   ticket.resolution = {
     outcome, diagnosis, fix, verification,
     memoryId,
+    agentId: agent.id,
+    agentName: agent.name,
     handleMinutes,
     minutesSaved,
     resolvedAt,
@@ -400,12 +436,13 @@ async function handleResolve(id, body) {
   store.appendSession({
     ticketId: ticket.id,
     title: ticket.title,
+    agentId: agent.id,
     resolvedAt,
     handleMinutes,
     fromMemory,
     memoryId,
   });
-  traceStep(ticket, 'resolution-stored', 'Resolution stored in Meko as a new memory' + (fromMemory ? ' (solved from memory; ' + minutesSaved + ' min saved).' : ' (solved fresh).'), memoryId);
+  traceStep(ticket, 'resolution-stored', 'Resolution stored in Meko as a new memory by ' + agent.name + (fromMemory ? ' (solved from memory; ' + minutesSaved + ' min saved).' : ' (solved fresh).'), memoryId);
   store.saveTicket(ticket);
   invalidateMemoriesCache();
   return { ticket, metrics: computeMetrics(store.readSessions()) };
@@ -452,8 +489,8 @@ async function handleListMemories(forceRefresh) {
     meko.getAllMemoriesEnriched({ page: 1, pageSize: 50, promoted: true, conversationId }),
   ]);
   const memories = [
-    ...regular.memories.map((m) => ({ ...m, promoted: false, trace: parseMemoryText(m.text) })),
-    ...promoted.memories.map((m) => ({ ...m, promoted: true, trace: parseMemoryText(m.text) })),
+    ...regular.memories.map((m) => ({ ...m, promoted: false, storedByAgent: storedByFromMetadata(m.metadata), trace: parseMemoryText(m.text) })),
+    ...promoted.memories.map((m) => ({ ...m, promoted: true, storedByAgent: storedByFromMetadata(m.metadata), trace: parseMemoryText(m.text) })),
   ]
     .filter(isResolutionMemory)
     // A stored resolution always carries a fix; rows whose trace has no
@@ -567,7 +604,8 @@ async function handleRequest(req, res) {
     if (parts[0] !== 'api') { serveStatic(req, res); return; }
 
     if (req.method === 'GET' && url.pathname === '/api/health') return sendJson(res, 200, await handleHealth());
-    if (req.method === 'GET' && url.pathname === '/api/tickets') return sendJson(res, 200, await handleListTickets());
+    if (req.method === 'GET' && url.pathname === '/api/agents') return sendJson(res, 200, await handleListAgents());
+    if (req.method === 'GET' && url.pathname === '/api/tickets') return sendJson(res, 200, await handleListTickets(url.searchParams.get('agent')));
     if (req.method === 'POST' && url.pathname === '/api/tickets') return sendJson(res, 201, await handleCreateTicket(await readBody(req)));
     if (req.method === 'GET' && parts[1] === 'tickets' && parts[2] && parts.length === 3) return sendJson(res, 200, await handleGetTicket(parts[2]));
     if (req.method === 'POST' && parts[1] === 'tickets' && parts[3] === 'search') return sendJson(res, 200, await handleSearchTicket(parts[2]));

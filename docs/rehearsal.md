@@ -144,6 +144,34 @@ The 9 placeholders from `pitch.md` / Appendix A4 of `slides.md`. Status checked 
 
 ---
 
+## Two-agent beat (added 5 Dec 2026, push 9.5 step 2)
+
+Short addition, not a rewrite. The desk now runs two agents (Raka and
+Maya) on one shared datapack; see `docs/two-agents.md` for the design.
+
+**Stage beat (about 40 seconds, inside the demo section).** After the
+loop-close beat, switch to Maya in the agent switcher and open a ticket
+with the same symptoms Raka just solved. The search returns Raka's
+memory as the top match, labelled "Stored by Raka" with a "Cross-agent
+reuse" badge. Apply it, point at the trace step that names both agents,
+and say: one team, one memory, the fix outlives the agent who found
+it. Do not resolve Maya's ticket on stage unless the dashboard needs to
+move; resolving stores a second memory, which must be deleted and
+verified gone afterwards so the datapack returns to 12 seeds + PROBE4.
+
+**Scripted proof:** `scripts/live-cross-agent-e2e.sh` runs this beat
+against the live deployment and cleans up after itself. Mock proof:
+`tests/agents.test.js` (cross-agent flow: Raka stores, Maya finds,
+applies, stores as Maya).
+
+**Datapack rule for this beat.** The beat stores one test memory on
+stage (Raka's resolve). Delete it by id right after the demo and
+verify it is gone by re-listing, before the next beat or the Q&A.
+A leftover test memory can outrank a seed in Beat 2, the same way the
+orphan did in the 29 Nov rehearsal.
+
+---
+
 ## Rehearsal log (how this file was made)
 
 - Cold-start driver: `/tmp/rehearsal-20261129/rehearsal-driver.js` (mirrors `scripts/live-e2e.js`; kept in /tmp, not committed — it is a rehearsal tool, not part of the product).
