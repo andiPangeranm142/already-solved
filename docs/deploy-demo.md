@@ -1,15 +1,48 @@
 # Live demo deployment
 
 The demo runs locally with `MEKO_API_KEY=<key> npm start`. For judges to click
-it, it needs a public host. Two free paths are ready. Pick one.
+it, it needs a public host. Three free paths are ready. Pick one.
 
-## Option A — Render (recommended for the Demo Link)
+## Option C — Koyeb (recommended: no card required)
+
+Best no-card path for async judging (18–24 Jan). Verified 5 Dec 2026 from
+Koyeb's own Pricing FAQ + Instances docs and multiple 2026 guides: one `free`
+web Service per organization (Frankfurt or Washington, D.C.; 512 MB RAM,
+0.1 vCPU, 2 GB SSD), "You will never be charged when using the `free` web
+Service", sign-up with GitHub or email, no credit card. The free instance
+scales to zero after 1 hour without traffic and wakes on the next request
+(cold start), so the URL stays valid for the whole judging window.
+
+1. Koyeb dashboard → sign up with GitHub (`andiPangeranm142`).
+2. Create a Web Service → GitHub → pick the `already-solved` repo,
+   branch `main`.
+3. Builder: Buildpack. Build command: `npm install --omit=dev`.
+   Run command: `npm start`. Instance type: Free.
+4. Set the `MEKO_API_KEY` environment variable (secret) in the dashboard.
+   Never commit a key. Optionally also set
+   `MEKO_DATAPACK_ID=c98ebdf5-cb4d-48e3-983f-1c247f223395`
+   (only an identifier; access still requires the key).
+5. Deploy, then verify:
+   - `https://<service>-<org>.koyeb.app/api/health` → `status: "ok"`,
+     `meko: "connected"`.
+   - Open the dashboard, run a memory search on a seed ticket, confirm the
+     decision trace renders.
+6. Add the service URL as the Demo Link on the HackerEarth submission.
+
+## Option A — Render (needs a credit card for new accounts)
 
 Best for async judging (18–24 Jan): the URL stays valid for the whole
 judging window. The free service sleeps after 15 minutes idle and wakes on
 the next request (cold start ~30–60 seconds).
 
-1. Commit and push `render.yaml` to GitHub.
+⚠️ BLOCKED 5 Dec 2026: Render requires a credit card for identity
+verification (temporary $1 authorization, not charged) before any service
+can be created on a new account — even on the free plan. A Render account
+was created via GitHub (`andiPangeranm142`); no card was added. Use this
+option only if a card is added to that account first.
+
+1. Commit and push `render.yaml` to GitHub. (Done 5 Dec 2026, commit
+   `1992bb0`.)
 2. Render dashboard → New → Blueprint → pick the `already-solved` repo.
 3. Set the `MEKO_API_KEY` environment variable in the Render dashboard.
    Never commit a key. `MEKO_DATAPACK_ID` is already in `render.yaml`
