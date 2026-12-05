@@ -1,0 +1,38 @@
+# Render Blueprint for the Already Solved live demo.
+# Free tier: no card required. The service sleeps after 15 minutes idle and
+# wakes on the next request (cold start ~30-60s). That is the free-tier
+# trade-off; the demo link itself stays valid.
+#
+# Setup:
+#   1. Commit + push this file to GitHub.
+#   2. Render dashboard -> New -> Blueprint -> pick the already-solved repo.
+#   3. Set the MEKO_API_KEY environment variable in the Render dashboard
+#      (never commit a key). MEKO_DATAPACK_ID below is only an identifier;
+#      access still requires the key.
+#   4. Deploy, then open https://<service>.onrender.com/api/health
+#      (expect status "ok", meko "connected") and the dashboard itself.
+#   5. Add the service URL as the Demo Link on the HackerEarth submission.
+#
+# Notes:
+#   - Render sets PORT automatically; the server already respects it.
+#   - The local data directory is ephemeral on Render: tickets and session
+#     metrics reset on restart/redeploy. Meko memories persist in the cloud
+#     datapack, so the 12 seed resolutions stay available.
+#   - Seeds already live in the datapack; a fresh deploy needs no re-seed.
+#     POST /api/seed-demo is idempotent if seeding is ever needed again.
+
+services:
+  - type: web
+    name: already-solved
+    env: node
+    plan: free
+    buildCommand: npm install --omit=dev
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: MEKO_API_KEY
+        sync: false
+      - key: MEKO_DATAPACK_ID
+        value: c98ebdf5-cb4d-48e3-983f-1c247f223395

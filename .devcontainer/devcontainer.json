@@ -1,0 +1,1 @@
+{"customizations":{"vscode":{"extensions":[]}},"forwardPorts":[3000],"image":"mcr.microsoft.com/devcontainers/javascript-node:20","name":"Already Solved","portsAttributes":{"3000":{"label":"Support desk","onAutoForward":"notify"}},"postCreateCommand":"npm install"}
