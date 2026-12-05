@@ -1,0 +1,32 @@
+# already-solved — Netlify deploy config
+# Free plan: $0 forever, 300 credits/month hard limit, no card required
+# (verified against netlify.com/pricing 5 Dec 2026: "The free plan is always
+# free, with hard monthly limits that cannot be exceeded or incur any costs").
+# A production deploy costs 15 credits; the demo stays far inside 300/month.
+#
+# NOTE: Free-plan synchronous functions cap at 10s and the cap cannot be
+# raised on Free (26s needs Pro). Measured Meko calls peak at ~7.3s
+# (/api/memories), so this is tight but within the limit.
+#
+# NOTE: DATA_DIR must be writable. Only /tmp is writable in a function, so
+# the local ticket store lives under /tmp. Memories stay in the Meko cloud
+# datapack either way.
+
+[build]
+  publish = "public"
+  functions = "netlify/functions"
+
+[build.environment]
+  DATA_DIR = "/tmp/already-solved-data"
+
+# All API traffic goes to the single serverless function; static files in
+# public/ are served by the CDN directly.
+[[redirects]]
+  from = "/api/*"
+  to = "/.netlify/functions/api/:splat"
+  status = 200
+
+[[redirects]]
+  from = "/api"
+  to = "/.netlify/functions/api"
+  status = 200

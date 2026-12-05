@@ -137,6 +137,31 @@ forwarded URL dies with it. Judges clicking days later would get nothing.
 4. Run `npm start`; forward port 3000 as Public. The URL works only while
    the codespace is running.
 
+## Option E — Netlify Free (current path, 5 Dec 2026)
+
+Free $0 forever, 300 credits/month hard limit, no card at signup (verified
+against netlify.com/pricing 5 Dec 2026). A production deploy costs
+15 credits. Serverless adapter `netlify/functions/api.js` bridges Netlify
+Function events to the existing `handleRequest` (no product-logic change);
+`netlify.toml` publishes `public/` and rewrites `/api/*` to the function.
+
+⚠️ Free-plan synchronous functions cap at **10s** (cannot be raised on
+Free; 26s needs Pro). Measured live 5 Dec 2026 through the adapter:
+`/api/health` 2.2s, `/api/memories` 5.4s, search 0.7s — inside the cap, but
+`/api/memories` is tight. If a Meko call ever exceeds 10s, the function
+returns 502; retry once.
+
+1. `npx -y netlify-cli login` (OAuth via GitHub `andiPangeranm142`).
+2. `netlify link` or `netlify sites:create --name already-solved` (Free).
+3. Set env vars (production context). The key file is a NOTE, not the raw
+   key — the 47-char key is on line 8 after `Key: `; extract it by pipe:
+   `sed -n '8s/^Key: //p' <key-file> | netlify env:set MEKO_API_KEY --context production`
+   `netlify env:set MEKO_DATAPACK_ID --context production` (= c98ebdf5-...)
+   `netlify env:set DATA_DIR --context production` (= /tmp/already-solved-data)
+4. `netlify deploy --prod`, then verify `/api/health` → `status: "ok"`,
+   `meko: "connected"`, plus dashboard search + decision trace.
+5. Add the site URL as the Demo Link on the HackerEarth submission.
+
 ## Shared notes
 
 - No re-seed needed: the 12 seed resolutions already live in the Meko
