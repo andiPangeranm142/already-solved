@@ -118,5 +118,10 @@ see README Honest limits). The mock version is
   fallback, the per-agent queue filter, the full cross-agent flow on
   the mock (Raka stores, Maya finds, applies, stores as Maya), and
   the switcher UI.
-- Live cross-agent E2E against the Netlify deployment: see
-  `docs/rehearsal.md`, "Two-agent beat" section.
+- Live cross-agent E2E against the Netlify deployment: PENDING at
+  commit time (5 Dec 2026). The deploy from this VM was blocked by the
+  session egress policy (see README Honest limits): `git push` dies
+  mid-transfer and `POST /api/v1/sites/:id/deploys` is policy-denied,
+  so the new code is committed locally but not live yet. After the
+  deploy, run `scripts/live-cross-agent-e2e.sh` and record the result
+  here and in `docs/rehearsal.md`.
