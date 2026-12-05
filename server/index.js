@@ -556,8 +556,10 @@ function serveStatic(req, res) {
 }
 
 // --- Router -----------------------------------------------------------------
+// The request handler is a named function so the Vercel serverless adapter
+// (api/index.js) can reuse it without starting an HTTP server.
 
-const server = http.createServer(async (req, res) => {
+async function handleRequest(req, res) {
   try {
     const url = new URL(req.url, 'http://localhost');
     const parts = url.pathname.split('/').filter(Boolean);
@@ -585,7 +587,9 @@ const server = http.createServer(async (req, res) => {
   } catch (err) {
     sendError(res, err);
   }
-});
+}
+
+const server = http.createServer(handleRequest);
 
 if (require.main === module) {
   server.listen(PORT, () => {
@@ -595,4 +599,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { server, parseMemoryText, buildDraftReply };
+module.exports = { server, handleRequest, parseMemoryText, buildDraftReply };

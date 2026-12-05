@@ -1,0 +1,1 @@
+{"$schema":"https://openapi.vercel.sh/vercel.json","env":{"DATA_DIR":"/tmp/already-solved-data"},"functions":{"api/index.js":{"maxDuration":60}},"rewrites":[{"destination":"/api/index?path=/api/:path*","source":"/api/:path*"},{"destination":"/api/index?path=/api","source":"/api"}]}
