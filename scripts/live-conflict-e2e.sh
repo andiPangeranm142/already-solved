@@ -126,9 +126,13 @@ FOUND=""
 GROUP_ID=""
 for try in 1 2 3 4 5 6 7 8 9 10 11 12; do
   SEARCH="$(api_json POST "/api/tickets/$THIRD_ID/search" '{}')"
-  GROUPS="$(printf '%s' "$SEARCH" | jq -r '.conflicts | length')"
+# NOTE: the count variable is GROUP_COUNT, not GROUPS. GROUPS is a
+# reserved bash array (the user's group ids); assignments to it are
+# silently ignored, so the log line always printed conflicts=0
+# even when a group existed. (Root-caused 6 Dec 2026.)
+  GROUP_COUNT="$(printf '%s' "$SEARCH" | jq -r '.conflicts | length')"
   GROUP_ID="$(printf '%s' "$SEARCH" | jq -r --arg a "$MEMORY_A" --arg b "$MEMORY_B" '.conflicts[] | select(.memberIds | contains([$a, $b])) | .id // empty')"
-  echo "search try $try: conflicts=$GROUPS group=$GROUP_ID"
+  echo "search try $try: conflicts=$GROUP_COUNT group=$GROUP_ID"
   if [ -n "$GROUP_ID" ]; then FOUND=1; break; fi
   sleep 10
 done
