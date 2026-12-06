@@ -1,0 +1,32 @@
+{
+  "conflictPanel": {
+    "height": 420,
+    "width": 734,
+    "x": 455,
+    "y": 380
+  },
+  "dashboard": {
+    "x": 66,
+    "y": 150,
+    "width": 720,
+    "height": 544
+  },
+  "rail": {
+    "x": 66,
+    "y": 150,
+    "width": 340,
+    "height": 2637
+  },
+  "trace": {
+    "x": 455,
+    "y": 459,
+    "width": 734,
+    "height": 276
+  },
+  "matchCard": {
+    "x": 455,
+    "y": 382,
+    "width": 734,
+    "height": 212
+  }
+}

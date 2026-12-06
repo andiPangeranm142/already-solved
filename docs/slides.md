@@ -80,16 +80,18 @@
 
 **Headline: The desk itself: queue, trace, and one hero number.**
 
-- Time: about 9 sec. Status: shown before the demo. This slide names the three views. The live demo on Slide 5 shows them working.
+- Time: about 9 sec. Status: shown before the demo. This slide shows the five views. The live demo on Slide 5 shows them working.
 - Content:
   - Queue: left-rail ledger, newest first, status, title, customer, age.
   - Ticket detail: memory match with relevance, plus the decision-trace spine.
   - Dashboard: one hero number, reuse rate, with minutes saved beside it.
-  - One command to run it: `npm start`, one variable: `MEKO_API_KEY`.
-- Visual: three screenshots to capture from the live app, in the paper-ledger style, side by side in reading order. Do not invent screenshots. Capture these exact views, and check each one before Demo Day:
-  - Screenshot 1, queue view: the left-rail ledger with ticket rows, newest first. Visible in the shot: the ticket "Checkout button does nothing on Safari", customer Northwind Retail, channel email, the "Demo data" badge, and the top-bar health dot "Memory connected".
-  - Screenshot 2, ticket detail view: the memory match card for seed-01 with its relevance score, the stored fix text, the "Apply this fix" button, and the vertical decision-trace spine with its nodes in order.
-  - Screenshot 3, dashboard view: the hero reuse rate as one large number, with the rows below it for tickets resolved, tickets resolved from memory, minutes saved, and memories created, plus the label "Memories in Meko (including Meko's auto notes)".
+  - Live demo, hosted: https://already-solved.netlify.app — two agents, one shared Meko memory.
+- Visual: five screenshots captured from the live app on 6 Dec 2026, in the paper-ledger style, in reading order. Do not invent screenshots. The files are docs/screenshots/fig-queue.png, fig-conflict.png, fig-ticket.png, fig-dashboard.png, fig-trace.png. Re-check each one against the live app before Demo Day:
+  - Figure 1, queue view: the left-rail ledger with ticket rows, newest first, the two-agent switcher (Raka working as billing/checkout/accounts, Maya as technical/sync/integrations), the open ticket "Checkout button does nothing on Safari", customer Northwind Retail, channel email, and the top-bar health dot "Memory connected".
+  - Figure 2, conflict panel: the "Two stored fixes disagree" panel with the two stored fixes side by side (Maya: "Disable SAML SSO for now…", Raka: "The SAML assertion consumer URL…"), their relevance scores, a "Use this fix" button under each, and the "Not a conflict" dismiss button.
+  - Figure 3, cross-agent match card: the memory match card showing a stored fix from the other agent ("Cross-agent reuse" badge), its relevance score, the stored fix text, and the "Apply this fix" button. This replaces the separate seed-01 card in the old spec; seed-01 itself is shown by its relevance in the trace figure.
+  - Figure 4, dashboard view: the hero reuse rate as one large number, with the rows below it for tickets resolved from memory, tickets resolved in total, and minutes saved. (The crop ends below the minutes-saved row; the average-handle-time, memories-in-Meko, and promoted rows below it are in the live app, not in this crop.)
+  - Figure 5, decision trace: the vertical decision-trace spine with its nodes in order, including the line "Best match: the team stored a fix for this before" with the relevance score.
 - Speaker notes: "This is the desk: queue, ticket with its trace, and dashboard. The hero number is reuse rate. Now I show it live."
 
 ## Slide 5 - Demo (cue card only, not shown while the demo runs)
@@ -102,7 +104,7 @@
   - Beat 2, search, about 25 sec: 5 matches, top match seed-01 — read both scores from the screen (expected about 0.74 and about 0.33 on a clean datapack; never quote them from memory).
   - Beat 3, trace and apply, about 25 sec: read the trace, click "Apply this fix", edit one line, send.
   - Beat 4, resolve and store, about 25 sec: mark resolved and store, dashboard 0 to 1 resolved, 100% reuse, read minutes saved from the screen, then a second identical ticket finds the stored memory.
-  - Before Beat 1, say the demo data is labelled "Demo data" in the UI and in Meko. Before the demo, start the app with `npm start`, one variable `MEKO_API_KEY`, and the 12 seeded demo memories already in Meko. Check the queue loads. Do not open a terminal on stage. Do not show a login screen, a loading spinner, or code.
+  - Before Beat 1, say the demo data is labelled "Demo data" in the UI and in Meko. Before the demo, open the hosted demo at https://already-solved.netlify.app; the 12 seeded demo memories are already in Meko. Check the queue loads. Do not open a terminal on stage. Do not show a login screen, a loading spinner, or code.
 - Visual: none on the audience screen. The audience sees the live app only. In presenter view, this slide is a plain paper card with the 4 beats and the numbers to hit, in large Inter, so Andi can read it at a glance. No screenshot on this slide.
 - Speaker notes (spoken during the live demo, 2 sentences per beat):
   - Beat 1: "Here is the queue. A new ticket just arrived: 'Checkout button does nothing on Safari', from Northwind Retail."
@@ -131,13 +133,13 @@
 
 - Time: about 12 sec. Status: shown.
 - Content:
-  - Proven: `npm test` 25/25 pass, including a live happy path against real Meko.
+  - Proven: `npm test` 44 pass, 1 skip, including a live happy path against real Meko.
   - Proven: Playwright 22/22 pass, desktop 1280px and mobile 390px, 0 console errors.
   - Proven: live Meko happy path, seed-01 ~0.74, second ticket finds the stored memory.
   - Proven: 12 seeded demo resolutions, labelled "Demo data", repo public.
   - Not yet proven: no real-team pilot yet. [Measured handle-time fall on a real team] and [first-contact resolution change on a real team] are still to find.
 - Visual: paper slide. A plain ledger list, two columns in words, not cards: left column headed "Proven" in good green #15803D, right column headed "Not yet proven" in ink soft #57534E. Each proven line carries a small terracotta tick. No fake customer logos, no fake growth chart, no testimonial. The bracketed placeholders are shown in full, in ink, so the gap is visible.
-- Speaker notes: "Proven: tests pass 25 of 25, Playwright 22 of 22, zero console errors, live against real Meko. Not yet proven: no real team, so no measured handle-time fall yet."
+- Speaker notes: "Proven: tests 44 pass with 1 skip, Playwright 22 of 22, zero console errors, live against real Meko. Not yet proven: no real team, so no measured handle-time fall yet."
 
 ## Slide 8 - Business model
 
@@ -250,7 +252,7 @@ Appendix slides are not counted in the 12. Show them only if a judge asks. Do no
   - POST /api/tickets/:id/promote: memory_promote to shared knowledge.
   - GET /api/tickets/:id/conversation: conversation_get with messages.
   - GET /api/conversations: conversation_list.
-  - GET /api/memories: memory_get_all, regular plus promoted, resolutions only. ?refresh=1 bypasses the 60s cache.
+  - GET /api/memories: memory_get_all, regular plus promoted, resolutions only. ?refresh=1 bypasses the 10-min cache.
   - PATCH /api/memories/:id: memory_update, correction, recorded on the trace.
   - GET /api/metrics: reuse rate plus minutes saved, computed from the session log.
   - POST /api/seed-demo: idempotent seed of the 12 demo resolutions.
@@ -261,14 +263,14 @@ Appendix slides are not counted in the 12. Show them only if a judge asks. Do no
 
 - Headline: What this desk does not do yet, stated plainly.
 - Content (shortened from the README Honest limits list):
-  - Local only: one command, one machine, one team. No hosted backend, no auth, no multi-team support.
+  - Hosted demo: the live app runs at https://already-solved.netlify.app, two agents sharing one Meko datapack. No auth, no multi-team support.
   - Meko free tier: 10 datapacks, 1,000 conversation turns, 10 million Workbench tokens, Standard $25 per month after that. Demo and judging traffic fit the free tier.
   - Search quality is Meko's: relevance comes from Meko hybrid search. A low score, under about 0.20, means read the fix before trusting it.
   - Promote is one-way and permanent: a promoted memory cannot be deleted. Only promote a memory you are sure about.
   - One promoted probe memory, PROBE4, is undeletable but hidden from the Memories list and never appears in search results.
   - Conversation turns arrive late: Meko writes turns in the background, about 30 seconds, 7.9 seconds in the QA run. The log polls every 5 seconds for up to 45 seconds, with a Refresh button.
   - Deleting a conversation is unreliable, Meko-side: conversation_delete returns deleted, but Meko keeps listing the conversation. Cleanup verifies memories only.
-  - Memories-list cache is 60 seconds stale at most, unless Refresh is pressed.
+  - Memories-list cache is 10 minutes stale at most, unless Refresh is pressed.
   - Handle time starts at intake, against a 7-minute baseline, clamped at zero. Only tickets solved from memory count toward minutes saved.
   - Meko writes its own auto notes too: they carry no fix, so they stay out of the past-fix list, but they count in the dashboard total, labelled "Memories in Meko (including Meko's auto notes)".
   - Out of scope by design: no email ingestion, no live chat widget, no voice, no multi-channel, no SSO or roles beyond Meko datapack roles, no billing, no multiple workspaces, no model choice.
@@ -315,7 +317,7 @@ Appendix slides are not counted in the 12. Show them only if a judge asks. Do no
 - Demo search (live-read on stage; read both scores from the screen, never quote them from memory): expected range on a clean datapack seed-01 about 0.74 (observed 0.73–0.75), next best about 0.33 (observed 0.32–0.35), 5 matches. Exact live figures: seed-01 0.7365, next best 0.3255, in the Phase 9 live re-verification; seed-01 0.7470 in the `npm test` live happy path. Source: docs/qa-report.md.
 - Demo dashboard (live-read on stage; read minutes saved from the screen, never quote 7 from memory): 0 to 1 resolved, reuse rate 100%; minutes saved was 7 in the live end-to-end run (0 min handle), 6.8 in the Playwright run (0.2 min), 5.3 in the video run (1.7 min). Formula: max(0, 7 minus handle minutes) per memory-resolved ticket, computed from the session log. Source: docs/qa-report.md and README.md.
 - Conversation turn latency: 7.9 seconds in the Playwright QA run, about 25 to 35 seconds in earlier runs, about 30 seconds as the stated wait. Log polls every 5 seconds for up to 45 seconds. Source: docs/qa-report.md, F1.
-- Tests: `npm test` 25/25 pass, 0 fail, 0 skipped, including a live happy path against real Meko, 35.2 seconds. Playwright 22/22 pass: 18 desktop at 1280px, 3 mobile at 390px, 1 console-error check. Console errors: 0. ScrollWidth 390 on queue, ticket, and dashboard. Source: docs/qa-report.md.
+- Tests: `npm test` 44 pass, 0 fail, 1 skip, including a live happy path against real Meko. Playwright 22/22 pass: 18 desktop at 1280px, 3 mobile at 390px, 1 console-error check. Console errors: 0. ScrollWidth 390 on queue, ticket, and dashboard. Source: docs/qa-report.md.
 - Meko: MCP v3.2.4, 57 tools, verified by the live spike on 29 Nov 2026. Free tier: 10 datapacks, 100 MB knowledge base storage, 1,000 conversation turns, 10 million Workbench tokens, Standard $25 per month after that. Source: HACKATHON.md and https://docs.mekodata.ai/use-meko/datapacks/
 - Market: TAM $15.6B in 2026 to $38.3B by 2036, 9.4% CAGR: Future Market Insights, via OpenPR, 19 Nov 2026. Source: market-check.md.
 - SAM $2.34B: Estimate, $15.6B x 15%. The 15% share is our assumption, not a sourced figure. Source: market-check.md and pitch.md.
@@ -340,4 +342,4 @@ Appendix slides are not counted in the 12. Show them only if a judge asks. Do no
 - The HackerEarth challenge page visitor count for ContextCon 2027 is not published yet. It is a placeholder in Appendix A4.
 - Meko Standard plan limits beyond the free tier, such as memory operations per month, are not published in the sources used. They are a placeholder in Appendix A4.
 - No trademark filing check was done for the name already-solved. The name check in BRAND.md, 29 Nov 2026, covers GitHub, web search, product, company, and package collisions only, and is sufficient for a hackathon entry.
-- The three screenshots named on Slide 4 are capture instructions, not files in this deck. They must be captured from the live app and checked before Demo Day.
+- The five screenshots on Slide 4 were captured from the live app on 6 Dec 2026 and are files in this deck (docs/screenshots/fig-queue.png, fig-conflict.png, fig-ticket.png, fig-dashboard.png, fig-trace.png). Re-check them against the live app before Demo Day.

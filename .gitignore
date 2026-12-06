@@ -13,3 +13,7 @@ video/src/
 
 # Local Netlify folder
 .netlify
+
+# Deck screenshot raw viewports. Local only; the composed figures
+# (docs/screenshots/fig-*.png) + boxes.json are committed.
+docs/screenshots/raw/

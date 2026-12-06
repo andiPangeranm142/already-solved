@@ -56,6 +56,12 @@
   .twocol { column-count: 2; column-gap: 28px; }
   .check { color: #15803D; font-weight: 700; }
   .gap { color: #78716C; }
+  .figs { display: flex; gap: 16px; justify-content: center; }
+  .figs.r1 { margin-bottom: 10px; }
+  .figs.r1 .fig { flex: 0 0 5.4in; }
+  .figs.r2 .fig { flex: 0 0 3.55in; }
+  .fig img { width: 100%; display: block; border: 1px solid #E7DFD3; border-radius: 4px; background: #fff; }
+  .figcap { font-size: 11px; color: #78716C; margin-top: 4px; line-height: 1.35; }
 </style>
 </head>
 <body>
@@ -115,36 +121,32 @@
 <!-- ============ SLIDE 4 : PRODUCT ============ -->
 <section class="slide">
   <div class="kicker">04 &middot; Product</div>
-  <h1>The desk itself: queue, trace, and <span class="accent">one hero number</span>.</h1>
-  <div class="cols">
-    <div class="tier">
-      <b>Queue</b>
-      <ul style="margin-top:8px;">
-        <li>Left-rail ledger, newest first</li>
-        <li>Status, title, customer, age</li>
-        <li>Health dot: &ldquo;Memory connected&rdquo;</li>
-      </ul>
+  <h1 style="margin-bottom:8px;">The desk itself: queue, trace, and <span class="accent">one hero number</span>.</h1>
+  <div class="figs r1">
+    <div class="fig">
+      <img src="screenshots/fig-queue.png" alt="Ticket queue with the two-agent switcher and the Safari ticket open">
+      <div class="figcap">Queue &mdash; Raka and Maya share one Meko memory; the Safari ticket is open.</div>
     </div>
-    <div class="tier">
-      <b>Ticket detail</b>
-      <ul style="margin-top:8px;">
-        <li>Memory match with relevance score</li>
-        <li>Decision-trace spine, nodes in order</li>
-        <li>&ldquo;Apply this fix&rdquo; drafts the reply</li>
-      </ul>
-    </div>
-    <div class="tier">
-      <b>Dashboard</b>
-      <ul style="margin-top:8px;">
-        <li>Hero number: reuse rate</li>
-        <li>Minutes saved beside it</li>
-        <li>Computed from the session log</li>
-      </ul>
+    <div class="fig">
+      <img src="screenshots/fig-conflict.png" alt="Conflict panel: two stored fixes disagree">
+      <div class="figcap">Two stored fixes disagree &mdash; the desk asks which one stands.</div>
     </div>
   </div>
-  <hr class="rule">
-  <p class="lead">One command to run it: <code>npm start</code> &nbsp;&middot;&nbsp; one variable: <code>MEKO_API_KEY</code></p>
-  <p class="small">Screenshots of the three views are captured from the live app before Demo Day; this deck shows the views as specified, not as invented images.</p>
+  <div class="figs r2">
+    <div class="fig">
+      <img src="screenshots/fig-ticket.png" alt="Cross-agent memory match card with Apply this fix">
+      <div class="figcap">Cross-agent reuse &mdash; Raka&rsquo;s fix answers Maya&rsquo;s ticket.</div>
+    </div>
+    <div class="fig">
+      <img src="screenshots/fig-dashboard.png" alt="Dashboard with the reuse rate hero number">
+      <div class="figcap">Dashboard &mdash; reuse rate is the hero number.</div>
+    </div>
+    <div class="fig">
+      <img src="screenshots/fig-trace.png" alt="Decision trace spine with its nodes in order">
+      <div class="figcap">Decision trace &mdash; every step, in order.</div>
+    </div>
+  </div>
+  <p class="small" style="margin-top:10px;">Live demo, hosted: https://already-solved.netlify.app &mdash; two agents, one shared Meko memory. Screenshots captured 6 Dec 2026 from the live app.</p>
   <div class="foot"><span class="brand">already-solved</span><span>ContextCon 2027 &middot; 04 / 17</span></div>
 </section>
 
@@ -159,7 +161,7 @@
     <div class="beat"><b>Beat 3 &middot; Trace and apply (~25 sec):</b> read the trace, click &ldquo;Apply this fix&rdquo;, edit one line, send.</div>
     <div class="beat" style="margin-bottom:0;"><b>Beat 4 &middot; Resolve and store (~25 sec):</b> mark resolved and store, dashboard 0 to 1 resolved, 100% reuse, read minutes saved from the screen &mdash; then a second identical ticket finds the stored memory.</div>
   </div>
-  <p class="small" style="margin-top:12px;">Start with <code>npm start</code>, one variable <code>MEKO_API_KEY</code>, 12 seeded demo memories in Meko. No terminal, no login screen, no code on stage.</p>
+  <p class="small" style="margin-top:12px;">Open the hosted demo, https://already-solved.netlify.app; 12 seeded demo memories already in Meko. No terminal, no login screen, no code on stage.</p>
   <div class="foot"><span class="brand">already-solved</span><span>ContextCon 2027 &middot; 05 / 17</span></div>
 </section>
 
@@ -189,7 +191,7 @@
     <div class="col">
       <p><span class="pill green">Proven</span></p>
       <ul>
-        <li><span class="check">&#10003;</span> <code>npm test</code> <b>25/25 pass</b>, incl. a live happy path against real Meko</li>
+        <li><span class="check">&#10003;</span> <code>npm test</code> <b>44 pass, 1 skip</b>, incl. a live happy path against real Meko</li>
         <li><span class="check">&#10003;</span> Playwright <b>22/22 pass</b>, desktop 1280px and mobile 390px, 0 console errors</li>
         <li><span class="check">&#10003;</span> Live Meko happy path, seed-01 ~0.74; second ticket finds the stored memory</li>
         <li><span class="check">&#10003;</span> 12 seeded demo resolutions, labelled &ldquo;Demo data&rdquo;; repo public</li>
@@ -361,7 +363,7 @@
     <div><code>POST /api/tickets/:id/promote</code> &mdash; memory_promote to shared knowledge</div>
     <div><code>GET /api/tickets/:id/conversation</code> &mdash; conversation_get with messages</div>
     <div><code>GET /api/conversations</code> &mdash; conversation_list</div>
-    <div><code>GET /api/memories</code> &mdash; memory_get_all, resolutions only. <code>?refresh=1</code> bypasses the 60s cache</div>
+    <div><code>GET /api/memories</code> &mdash; memory_get_all, resolutions only. <code>?refresh=1</code> bypasses the 10-min cache</div>
     <div><code>PATCH /api/memories/:id</code> &mdash; memory_update, correction, recorded on the trace</div>
     <div><code>GET /api/metrics</code> &mdash; reuse rate + minutes saved, from the session log</div>
     <div><code>POST /api/seed-demo</code> &mdash; idempotent seed of the 12 demo resolutions</div>
@@ -377,7 +379,7 @@
   <div class="cols">
     <div class="col">
   <ul class="dense">
-    <li><b>Local only:</b> one command, one machine, one team. No hosted backend, no auth, no multi-team support.</li>
+    <li><b>Hosted demo:</b> the live app runs at https://already-solved.netlify.app, two agents sharing one Meko datapack. No auth, no multi-team support.</li>
     <li><b>Meko free tier:</b> 10 datapacks, 1,000 conversation turns, 10M Workbench tokens; Standard $25 / mo after that. Demo and judging traffic fit the free tier.</li>
     <li><b>Search quality is Meko&rsquo;s:</b> relevance comes from Meko hybrid search. A low score, under ~0.20, means read the fix before trusting it.</li>
     <li><b>Promote is one-way and permanent:</b> a promoted memory cannot be deleted. Only promote a memory you are sure about.</li>
@@ -388,7 +390,7 @@
     <div class="col">
   <ul class="dense">
     <li><b>Deleting a conversation is unreliable,</b> Meko-side: delete returns deleted, but Meko keeps listing it. Cleanup verifies memories only.</li>
-    <li><b>Memories-list cache</b> is 60 sec stale at most, unless Refresh is pressed.</li>
+    <li><b>Memories-list cache</b> is 10 min stale at most, unless Refresh is pressed.</li>
     <li><b>Handle time</b> starts at intake, against a 7-minute baseline, clamped at zero. Only tickets solved from memory count toward minutes saved.</li>
     <li><b>Meko auto notes</b> carry no fix, so they stay out of the past-fix list, but they count in the dashboard total, labelled as such.</li>
     <li><b>Out of scope by design:</b> no email ingestion, live chat, voice, multi-channel, SSO / roles beyond Meko datapack roles, billing, multiple workspaces, model choice.</li>
@@ -427,7 +429,7 @@
     <li><b>How does it scale?</b> One datapack per team, so each team&rsquo;s memory is separate by design. The backend is a thin adapter: one module talks to Meko. No model dependency; Meko is open source under Apache 2.0, so self-hosted Meko is a fallback.</li>
     <li><b>How do you make money?</b> Three tiers, anchored to sourced prices. Free $0, Desk $19 / agent / mo, Team $45 / agent / mo. No per-resolution fee: charging per resolution would tax the value memory creates.</li>
     <li><b>What if Zendesk copies the trace?</b> It can, and that is the top threat. Our defense: ship first, win the Meko-native story, and stay cheap enough that a Zendesk customer keeps us as a sidecar beside its helpdesk.</li>
-    <li><b>Is the demo real?</b> Yes. The 12 seeded resolutions are labelled demo data, the search runs live against real Meko, metrics are computed from the session log, and QA records <code>npm test</code> 25/25 and Playwright 22/22.</li>
+    <li><b>Is the demo real?</b> Yes. The 12 seeded resolutions are labelled demo data, the search runs live against real Meko, metrics are computed from the session log, and QA records <code>npm test</code> 44 pass (1 skip) and Playwright 22/22.</li>
   </ul>
   <div class="foot"><span class="brand">already-solved</span><span>Appendix A5 &middot; 17 / 17</span></div>
 </section>
