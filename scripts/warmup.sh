@@ -14,7 +14,9 @@ BASE="${1:-https://already-solved.netlify.app}"
 
 fail() { echo "WARMUP FAILED: $1" >&2; exit 1; }
 
-# get_json PATH [TRIES] -> prints body; sets HTTP_CODE and TIME_TOTAL
+# get_json PATH [TRIES] -> sets BODY, HTTP_CODE and TIME_TOTAL globals.
+# (No command substitution: assignments inside $(...) would be lost
+# to the subshell, which broke the warmup under `set -u` on 6 Dec 2026.)
 get_json() {
   local path="$1" tries="${2:-3}" i=1 out code body
   while [ "$i" -le "$tries" ]; do
@@ -24,7 +26,7 @@ get_json() {
     body="$(printf '%s' "$out" | sed '$d')"
     if [ "$code" = "200" ]; then
       HTTP_CODE="$code"
-      printf '%s' "$body"
+      BODY="$body"
       return 0
     fi
     echo "  try $i: HTTP $code, retrying in 5s..."
@@ -36,18 +38,21 @@ get_json() {
 }
 
 echo "warmup: GET $BASE/api/health"
-HEALTH="$(get_json /api/health)" || fail "health HTTP $HTTP_CODE"
+get_json /api/health || fail "health HTTP $HTTP_CODE"
+HEALTH="$BODY"
 echo "  health ${TIME_TOTAL}s: $(printf '%s' "$HEALTH" | jq -c '{status, meko, memoryCount}')"
 [ "$(printf '%s' "$HEALTH" | jq -r '.status')" = "ok" ] || fail "health status is not ok"
 [ "$(printf '%s' "$HEALTH" | jq -r '.meko')" = "connected" ] || fail "Meko is not connected"
 
 echo "warmup: GET $BASE/api/memories?refresh=1 (live fetch, warms the cache)"
-MEM="$(get_json '/api/memories?refresh=1')" || fail "memories refresh HTTP $HTTP_CODE"
+get_json '/api/memories?refresh=1' || fail "memories refresh HTTP $HTTP_CODE"
+MEM="$BODY"
 echo "  memories refresh ${TIME_TOTAL}s: $(printf '%s' "$MEM" | jq -c '{total, rawTotal, stale}')"
 [ "$(printf '%s' "$MEM" | jq -r '.total')" != "null" ] || fail "memories list has no total"
 
 echo "warmup: GET $BASE/api/memories (cached read)"
-MEM2="$(get_json /api/memories)" || fail "memories HTTP $HTTP_CODE"
+get_json /api/memories || fail "memories HTTP $HTTP_CODE"
+MEM2="$BODY"
 echo "  memories cached ${TIME_TOTAL}s: $(printf '%s' "$MEM2" | jq -c '{total, stale}')"
 [ "$(printf '%s' "$MEM2" | jq -r '.total')" != "null" ] || fail "cached memories list has no total"
 
