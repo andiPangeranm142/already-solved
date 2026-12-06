@@ -6,7 +6,12 @@
 // Why Blobs, why this shape (decided 6 Dec 2026; see docs/deploy-demo.md):
 //   - /tmp is per-instance on Netlify: 20 concurrent GET /api/tickets
 //     returned 1 ticket on 14 calls and 19 on 6. Blobs is the platform's
-//     shared store: zero-config in functions (credentials are injected),
+//     shared store: the credentials arrive on each function event and
+//     the adapter connects them per invocation with connectLambda
+//     (netlify/functions/api.js), and the server creates the store
+//     lazily after that (server/index.js) — NOT zero-config at require
+//     time: creating the store before connectLambda runs silently falls
+//     back to the file store (wiring bug fixed 6 Dec 2026). Blobs is
 //     included on the Free plan's credit pool, and a site-scoped store
 //     persists across deploys.
 //   - One key per ticket / one key per session entry: creates never

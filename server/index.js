@@ -39,7 +39,20 @@ const meko = createMekoClient({
   endpoint: process.env.MEKO_ENDPOINT || undefined,
   datapackId: process.env.MEKO_DATAPACK_ID || null,
 });
-const store = createTicketStore({ dataDir: DATA_DIR });
+// The ticket store is created LAZILY, on first use inside a request —
+// never at require time. On Netlify the Blobs context only exists after
+// the adapter calls connectLambda(event) for the current invocation;
+// creating the store at require time runs before any invocation and
+// always falls back to the per-instance file store (the 6 Dec 2026
+// wiring bug: /api/health reported ticketStore "file" in production
+// even though the Blobs code was deployed). Local dev and tests have
+// no Blobs context, so they still get the file store; TICKET_STORE=blobs
+// still fails loudly, now on first use instead of at require time.
+let ticketStoreInstance = null;
+function ticketStore() {
+  if (!ticketStoreInstance) ticketStoreInstance = createTicketStore({ dataDir: DATA_DIR });
+  return ticketStoreInstance;
+}
 const MEKO_CONFIGURED = Boolean(process.env.MEKO_API_KEY);
 
 // --- Helpers ----------------------------------------------------------------
@@ -173,7 +186,7 @@ async function ensureConversation(ticket) {
   if (ticket.conversationId) return ticket.conversationId;
   const conv = await meko.createConversation('Ticket: ' + ticket.title, { ticketId: ticket.id });
   ticket.conversationId = conv.id;
-  await store.saveTicket(ticket);
+  await ticketStore().saveTicket(ticket);
   return conv.id;
 }
 
@@ -247,7 +260,7 @@ function withMemoriesMeta(body, stale, at) {
 // --- Route handlers ---------------------------------------------------------
 
 async function handleHealth() {
-  const health = { status: 'ok', mekoConfigured: MEKO_CONFIGURED, meko: 'not-configured', datapack: null, ticketStore: store.backend };
+  const health = { status: 'ok', mekoConfigured: MEKO_CONFIGURED, meko: 'not-configured', datapack: null, ticketStore: ticketStore().backend };
   if (!MEKO_CONFIGURED) return health;
   try {
     const conversationId = await housekeepingConversation();
@@ -273,7 +286,7 @@ async function handleListAgents() {
 }
 
 async function handleListTickets(agentId) {
-  const tickets = (await store.listTickets()).slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const tickets = (await ticketStore().listTickets()).slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   // An unknown ?agent= value is ignored (full queue) rather than silently
   // mapped to one agent's queue.
   const filtered = agentId && isValidAgentId(agentId) ? tickets.filter((t) => resolveAgentId(t.agentId) === agentId) : tickets;
@@ -314,18 +327,18 @@ async function handleCreateTicket(body) {
     // retries the conversation. The failure is recorded on the trace.
     traceStep(ticket, 'conversation-failed', 'Meko conversation could not be opened: ' + err.message + ' Search will retry when run.');
   }
-  await store.saveTicket(ticket);
+  await ticketStore().saveTicket(ticket);
   return { ticket };
 }
 
 async function handleGetTicket(id) {
-  const ticket = await store.getTicket(id);
+  const ticket = await ticketStore().getTicket(id);
   if (!ticket) throw httpError(404, 'NOT_FOUND', 'No ticket with id ' + id + ' exists.', 'Go back to the queue and pick a ticket from the list.');
   return { ticket: publicTicket(ticket) };
 }
 
 async function handleSearchTicket(id) {
-  const ticket = await store.getTicket(id);
+  const ticket = await ticketStore().getTicket(id);
   if (!ticket) throw httpError(404, 'NOT_FOUND', 'No ticket with id ' + id + ' exists.', 'Go back to the queue and pick a ticket from the list.');
   if (ticket.status === 'resolved') {
     throw httpError(400, 'ALREADY_RESOLVED', 'This ticket is already resolved.', 'Open a new ticket for a new issue.');
@@ -380,7 +393,7 @@ async function handleSearchTicket(id) {
       : 'Memory search found ' + ticket.matches.length + ' past fix' + (ticket.matches.length === 1 ? '' : 'es') + '. Best match: "' + top.title + '" (relevance ' + (top.score === null ? 'n/a' : top.score.toFixed(2)) + ')' + (crossAgentTop ? ', stored by ' + crossAgentTop.storedByAgent.name + ': reuse across agents.' : '.') + conflictNote,
     conversationId,
   );
-  await store.saveTicket(ticket);
+  await ticketStore().saveTicket(ticket);
   return { ticket, matches: ticket.matches, conflicts: ticket.conflicts };
 }
 
@@ -401,7 +414,7 @@ function applyMemoryToTicket(ticket, memory) {
 }
 
 async function handleApply(id, body) {
-  const ticket = await store.getTicket(id);
+  const ticket = await ticketStore().getTicket(id);
   if (!ticket) throw httpError(404, 'NOT_FOUND', 'No ticket with id ' + id + ' exists.', 'Go back to the queue and pick a ticket from the list.');
   if (ticket.status === 'resolved') throw httpError(400, 'ALREADY_RESOLVED', 'This ticket is already resolved.', 'Open a new ticket for a new issue.');
   if (!body || typeof body.memoryId !== 'string' || !body.memoryId) {
@@ -413,7 +426,7 @@ async function handleApply(id, body) {
     throw httpError(404, 'MEMORY_NOT_FOUND', 'Meko could not read that memory. It may have been deleted.', 'Run the memory search again and pick a match from the fresh results.');
   }
   applyMemoryToTicket(ticket, memory);
-  await store.saveTicket(ticket);
+  await ticketStore().saveTicket(ticket);
   return { ticket };
 }
 
@@ -427,7 +440,7 @@ function findTicketConflict(ticket, conflictId) {
 // were set aside. The set-aside memories stay in the match list; only
 // the group is closed.
 async function handleResolveConflict(id, body) {
-  const ticket = await store.getTicket(id);
+  const ticket = await ticketStore().getTicket(id);
   if (!ticket) throw httpError(404, 'NOT_FOUND', 'No ticket with id ' + id + ' exists.', 'Go back to the queue and pick a ticket from the list.');
   if (ticket.status === 'resolved') throw httpError(400, 'ALREADY_RESOLVED', 'This ticket is already resolved.', 'Open a new ticket for a new issue.');
   if (!body || typeof body.conflictId !== 'string' || !body.conflictId) {
@@ -457,7 +470,7 @@ async function handleResolveConflict(id, body) {
   );
   ticket.conflicts = (ticket.conflicts || []).filter((g) => g.id !== group.id);
   ticket.closedConflicts = [...(ticket.closedConflicts || []), group.id];
-  await store.saveTicket(ticket);
+  await ticketStore().saveTicket(ticket);
   return { ticket, conflicts: ticket.conflicts };
 }
 
@@ -465,7 +478,7 @@ async function handleResolveConflict(id, body) {
 // remembered on the ticket so a later search does not surface it again;
 // the memories themselves are untouched.
 async function handleDismissConflict(id, body) {
-  const ticket = await store.getTicket(id);
+  const ticket = await ticketStore().getTicket(id);
   if (!ticket) throw httpError(404, 'NOT_FOUND', 'No ticket with id ' + id + ' exists.', 'Go back to the queue and pick a ticket from the list.');
   if (ticket.status === 'resolved') throw httpError(400, 'ALREADY_RESOLVED', 'This ticket is already resolved.', 'Open a new ticket for a new issue.');
   if (!body || typeof body.conflictId !== 'string' || !body.conflictId) {
@@ -481,23 +494,23 @@ async function handleDismissConflict(id, body) {
   );
   ticket.closedConflicts = [...(ticket.closedConflicts || []), group.id];
   ticket.conflicts = (ticket.conflicts || []).filter((g) => g.id !== group.id);
-  await store.saveTicket(ticket);
+  await ticketStore().saveTicket(ticket);
   return { ticket, conflicts: ticket.conflicts };
 }
 
 async function handleDraft(id, body) {
-  const ticket = await store.getTicket(id);
+  const ticket = await ticketStore().getTicket(id);
   if (!ticket) throw httpError(404, 'NOT_FOUND', 'No ticket with id ' + id + ' exists.', 'Go back to the queue and pick a ticket from the list.');
   if (ticket.status === 'resolved') throw httpError(400, 'ALREADY_RESOLVED', 'This ticket is already resolved.', 'Open a new ticket for a new issue.');
   requireFields(body, ['text']);
   ticket.draftReply = body.text;
   traceStep(ticket, 'draft-edited', 'The agent edited the draft reply.');
-  await store.saveTicket(ticket);
+  await ticketStore().saveTicket(ticket);
   return { ticket };
 }
 
 async function handleSendReply(id) {
-  const ticket = await store.getTicket(id);
+  const ticket = await ticketStore().getTicket(id);
   if (!ticket) throw httpError(404, 'NOT_FOUND', 'No ticket with id ' + id + ' exists.', 'Go back to the queue and pick a ticket from the list.');
   if (ticket.status === 'resolved') throw httpError(400, 'ALREADY_RESOLVED', 'This ticket is already resolved.', 'Open a new ticket for a new issue.');
   if (!ticket.draftReply || !ticket.draftReply.trim()) {
@@ -516,12 +529,12 @@ async function handleSendReply(id) {
   ticket.replySent = true;
   ticket.replySentAt = nowIso();
   traceStep(ticket, 'reply-sent', 'Reply sent to ' + ticket.customer + ' and logged to the Meko conversation.', conversationId);
-  await store.saveTicket(ticket);
+  await ticketStore().saveTicket(ticket);
   return { ticket };
 }
 
 async function handleResolve(id, body) {
-  const ticket = await store.getTicket(id);
+  const ticket = await ticketStore().getTicket(id);
   if (!ticket) throw httpError(404, 'NOT_FOUND', 'No ticket with id ' + id + ' exists.', 'Go back to the queue and pick a ticket from the list.');
   if (ticket.status === 'resolved') throw httpError(400, 'ALREADY_RESOLVED', 'This ticket is already resolved.', 'Open a new ticket for a new issue.');
   requireFields(body, ['fix']);
@@ -581,7 +594,7 @@ async function handleResolve(id, body) {
     resolvedAt,
     fromMemory,
   };
-  await store.appendSession({
+  await ticketStore().appendSession({
     ticketId: ticket.id,
     title: ticket.title,
     agentId: agent.id,
@@ -591,13 +604,13 @@ async function handleResolve(id, body) {
     memoryId,
   });
   traceStep(ticket, 'resolution-stored', 'Resolution stored in Meko as a new memory by ' + agent.name + (fromMemory ? ' (solved from memory; ' + minutesSaved + ' min saved).' : ' (solved fresh).'), memoryId);
-  await store.saveTicket(ticket);
+  await ticketStore().saveTicket(ticket);
   invalidateMemoriesCache();
-  return { ticket, metrics: computeMetrics(await store.readSessions()) };
+  return { ticket, metrics: computeMetrics(await ticketStore().readSessions()) };
 }
 
 async function handlePromote(id) {
-  const ticket = await store.getTicket(id);
+  const ticket = await ticketStore().getTicket(id);
   if (!ticket) throw httpError(404, 'NOT_FOUND', 'No ticket with id ' + id + ' exists.', 'Go back to the queue and pick a ticket from the list.');
   if (!ticket.resolution || !ticket.resolution.memoryId) {
     throw httpError(400, 'NOT_STORED', 'This ticket has no stored memory to promote yet.', 'Resolve the ticket first; the resolution is stored then.');
@@ -607,13 +620,13 @@ async function handlePromote(id) {
   await meko.promoteMemory([ticket.resolution.memoryId], conversationId);
   ticket.promoted = true;
   traceStep(ticket, 'memory-promoted', 'Memory promoted to the datapack knowledge base for the whole team.', ticket.resolution.memoryId);
-  await store.saveTicket(ticket);
+  await ticketStore().saveTicket(ticket);
   invalidateMemoriesCache();
   return { ticket };
 }
 
 async function handleGetConversation(id) {
-  const ticket = await store.getTicket(id);
+  const ticket = await ticketStore().getTicket(id);
   if (!ticket) throw httpError(404, 'NOT_FOUND', 'No ticket with id ' + id + ' exists.', 'Go back to the queue and pick a ticket from the list.');
   if (!ticket.conversationId) return { ticketId: id, conversation: null, messages: [] };
   const conv = await meko.getConversation(ticket.conversationId, true);
@@ -676,17 +689,17 @@ async function handleUpdateMemory(id, body) {
   await meko.updateMemory(id, body.text.trim(), conv.id);
   invalidateMemoriesCache();
   // Record the correction on the owning ticket's trace when one exists.
-  const owner = (await store.listTickets()).find((t) => t.resolution && t.resolution.memoryId === id);
+  const owner = (await ticketStore().listTickets()).find((t) => t.resolution && t.resolution.memoryId === id);
   if (owner) {
     traceStep(owner, 'memory-corrected', 'A lead corrected this stored memory. The correction is visible here and in Meko.', id);
-    await store.saveTicket(owner);
+    await ticketStore().saveTicket(owner);
   }
   const memory = await meko.getMemory(id, conv.id);
   return { memory: memory ? { ...memory, trace: parseMemoryText(memory.text) } : null };
 }
 
 async function handleMetrics() {
-  const metrics = computeMetrics(await store.readSessions());
+  const metrics = computeMetrics(await ticketStore().readSessions());
   let mekoCounts = null;
   let mekoError = null;
   if (MEKO_CONFIGURED) {

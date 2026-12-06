@@ -174,15 +174,25 @@ per ticket, but Meko turns arrive late (7.9–35s observed) and
 conversation reads are slow — a ticket store on Meko would show stale
 queues and risk the 10s function cap on every queue read, and it would
 pollute the 12-seed datapack. Blobs is the platform's own shared
-store: zero-config in functions (credentials are injected as
-`NETLIFY_BLOBS_CONTEXT`, no token to manage), included on every plan
-drawing from the same 300-credit monthly pool (Netlify publishes no
-standalone per-operation rate for Blobs; this demo moves a few KB of
-JSON in tens of operations a day, far inside the pool), and a
-site-scoped store persists across deploys. `@netlify/blobs` 11.x needs
-Node >= 22.12; Netlify's default Node is 24, so the current version
-is safe. Verified from the official Blobs docs + `@netlify/blobs`
-README + type definitions, 6 Dec 2026.
+store: the credentials arrive on each function event (a base64 JSON
+blob in `event.blobs`, plus `x-nf-site-id` / `x-nf-deploy-id`
+headers), and the adapter must connect them on every invocation with
+`connectLambda(event)` (`@netlify/blobs`) before the first store use,
+while the server creates the store lazily inside `handleRequest`
+(`server/index.js`). This is NOT zero-config at require time: the
+original 22f1419 wiring created the store once at require (before any
+invocation existed) and never called `connectLambda`, so `getStore()`
+found no context and production silently fell back to the per-instance
+file store — `/api/health` showed `ticketStore: "file"` and the live
+concurrency check failed even though the Blobs code was deployed
+(fixed 6 Dec 2026; see `server/lib/ticket-store.js`). Blobs is
+included on every plan drawing from the same 300-credit monthly pool
+(Netlify publishes no standalone per-operation rate for Blobs; this
+demo moves a few KB of JSON in tens of operations a day, far inside
+the pool), and a site-scoped store persists across deploys.
+`@netlify/blobs` 11.x needs Node >= 22.12; Netlify's default Node is
+24, so the current version is safe. Verified from the official Blobs
+docs + `@netlify/blobs` README + type definitions, 6 Dec 2026.
 
 Backend selection (`server/lib/ticket-store.js`):
 - `TICKET_STORE=blobs` — Blobs, and fail loudly (no silent fallback)

@@ -17,6 +17,7 @@
 'use strict';
 
 const { Readable } = require('stream');
+const { connectLambda } = require('@netlify/blobs');
 const { handleRequest } = require('../../server/index.js');
 
 const FUNCTION_PREFIX = '/.netlify/functions/api';
@@ -107,6 +108,23 @@ function buildResponse() {
 }
 
 exports.handler = async (event) => {
+  // Connect the Blobs context BEFORE the first ticket-store use.
+  // Netlify injects the context on the event (a base64 JSON blob in
+  // event.blobs, plus x-nf-site-id / x-nf-deploy-id headers);
+  // connectLambda decodes it into NETLIFY_BLOBS_CONTEXT so getStore()
+  // works. Without this call the server's lazy store creation finds no
+  // context and silently falls back to the per-instance file store —
+  // the 6 Dec 2026 wiring bug (production reported ticketStore "file"
+  // even though the Blobs code was deployed). Direct/local invocations
+  // carry no `blobs` field: skip, and the server falls back to the
+  // file store (or fails loudly when TICKET_STORE=blobs).
+  if (typeof event.blobs === 'string' && event.blobs) {
+    try {
+      connectLambda(event);
+    } catch (err) {
+      console.error('connectLambda failed; Blobs store unavailable for this invocation:', err);
+    }
+  }
   const url = reconstructUrl(event);
   const req = buildRequest(event, url);
   const response = buildResponse();

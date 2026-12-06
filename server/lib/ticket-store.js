@@ -10,9 +10,12 @@
 //   TICKET_STORE=file   -> local JSON store, always.
 //   unset               -> try Blobs, fall back to the file store when
 //                          the environment has no Blobs context.
-// The store is chosen once at require time: the Meko client and the
-// store are both created at require time, and the tests already rely on
-// a fresh require per server instance.
+// The store is chosen lazily, at first use: the server creates it
+// through a getter inside its request handling, after the Netlify
+// adapter has called connectLambda(event) for the invocation. Choosing
+// at require time ran before any invocation existed, so the Blobs
+// context was never present and production silently fell back to the
+// per-instance file store (the 6 Dec 2026 wiring bug).
 'use strict';
 
 const { createStore } = require('./store');
