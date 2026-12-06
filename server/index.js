@@ -41,7 +41,8 @@ const meko = createMekoClient({
 });
 // The ticket store is created LAZILY, on first use inside a request —
 // never at require time. On Netlify the Blobs context only exists after
-// the adapter calls connectLambda(event) for the current invocation;
+// the adapter connects the event's context (siteID + token, no edge
+// URL — see netlify/functions/api.js) for the current invocation;
 // creating the store at require time runs before any invocation and
 // always falls back to the per-instance file store (the 6 Dec 2026
 // wiring bug: /api/health reported ticketStore "file" in production

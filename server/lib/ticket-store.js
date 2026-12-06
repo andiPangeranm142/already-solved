@@ -12,10 +12,11 @@
 //                          the environment has no Blobs context.
 // The store is chosen lazily, at first use: the server creates it
 // through a getter inside its request handling, after the Netlify
-// adapter has called connectLambda(event) for the invocation. Choosing
-// at require time ran before any invocation existed, so the Blobs
-// context was never present and production silently fell back to the
-// per-instance file store (the 6 Dec 2026 wiring bug).
+// adapter has connected the event's Blobs context (siteID + token,
+// no edge URL — see netlify/functions/api.js) for the invocation.
+// Choosing at require time ran before any invocation existed, so the
+// Blobs context was never present and production silently fell back
+// to the per-instance file store (the 6 Dec 2026 wiring bug).
 'use strict';
 
 const { createStore } = require('./store');

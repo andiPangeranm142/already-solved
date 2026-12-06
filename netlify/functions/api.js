@@ -17,7 +17,7 @@
 'use strict';
 
 const { Readable } = require('stream');
-const { connectLambda } = require('@netlify/blobs');
+const { setEnvironmentContext } = require('@netlify/blobs');
 const { handleRequest } = require('../../server/index.js');
 
 const FUNCTION_PREFIX = '/.netlify/functions/api';
@@ -107,24 +107,48 @@ function buildResponse() {
   };
 }
 
-exports.handler = async (event) => {
-  // Connect the Blobs context BEFORE the first ticket-store use.
-  // Netlify injects the context on the event (a base64 JSON blob in
-  // event.blobs, plus x-nf-site-id / x-nf-deploy-id headers);
-  // connectLambda decodes it into NETLIFY_BLOBS_CONTEXT so getStore()
-  // works. Without this call the server's lazy store creation finds no
-  // context and silently falls back to the per-instance file store —
-  // the 6 Dec 2026 wiring bug (production reported ticketStore "file"
-  // even though the Blobs code was deployed). Direct/local invocations
-  // carry no `blobs` field: skip, and the server falls back to the
-  // file store (or fails loudly when TICKET_STORE=blobs).
-  if (typeof event.blobs === 'string' && event.blobs) {
-    try {
-      connectLambda(event);
-    } catch (err) {
-      console.error('connectLambda failed; Blobs store unavailable for this invocation:', err);
-    }
+// Connect the Blobs context for this invocation, BEFORE the first
+// ticket-store use (the server creates the store lazily inside
+// handleRequest). Netlify injects the context on the event: a base64
+// JSON blob in event.blobs ({ url, token }) plus x-nf-site-id /
+// x-nf-deploy-id headers.
+//
+// Deliberately NOT connectLambda(event): that helper also sets
+// edgeURL from the payload, and with consistency 'strong' the SDK
+// then requires an uncachedEdgeURL next to it — which the Lambda
+// payload does not carry. Every strong read then throws
+// BlobsConsistencyError ("has not been configured with a
+// 'uncachedEdgeURL' property"), which is what broke GET /api/tickets
+// on the first Blobs deploy (6 Dec 2026). Setting the context with
+// siteID + token only (no edgeURL) makes the client talk to the
+// Blobs API — the origin — instead of the edge, where reads are
+// always fresh and no uncached URL is needed. Direct/local
+// invocations carry no `blobs` field: skip, and the server falls back
+// to the file store (or fails loudly when TICKET_STORE=blobs).
+function connectBlobsContext(event) {
+  if (typeof event.blobs !== 'string' || !event.blobs) return false;
+  let data;
+  try {
+    data = JSON.parse(Buffer.from(event.blobs, 'base64').toString('utf8'));
+  } catch (err) {
+    console.error('Could not decode the Blobs context on the event:', err);
+    return false;
   }
+  const headers = event.headers || {};
+  const siteID = headers['x-nf-site-id'];
+  const deployID = headers['x-nf-deploy-id'];
+  if (!data || typeof data.token !== 'string' || !data.token || !siteID) {
+    console.error('Blobs context on the event is incomplete (need a token and x-nf-site-id); Blobs store unavailable for this invocation.');
+    return false;
+  }
+  const context = { siteID, token: data.token };
+  if (deployID) context.deployID = deployID;
+  setEnvironmentContext(context);
+  return true;
+}
+
+exports.handler = async (event) => {
+  connectBlobsContext(event);
   const url = reconstructUrl(event);
   const req = buildRequest(event, url);
   const response = buildResponse();

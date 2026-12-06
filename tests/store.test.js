@@ -271,15 +271,20 @@ test('server health reports the live ticket store backend (file, locally)', asyn
   }
 });
 
-// --- Lazy store creation + connectLambda wiring (6 Dec 2026 fix) --------
+// --- Lazy store creation + Blobs context wiring (6 Dec 2026 fix) -------
 // The wiring bug: the server created the ticket store once at require
 // time, before any Netlify invocation existed, and the adapter never
-// called connectLambda — so getStore() found no Blobs context and
-// production silently ran on the per-instance file store. The store
-// must be created lazily (first use inside a request) and the adapter
-// must connect the event's Blobs context first. These tests exercise
-// that path with a fake Lambda event; getStore() only constructs a
-// client, so no network is involved.
+// connected the event's Blobs context — so getStore() found nothing
+// and production silently ran on the per-instance file store. The
+// store must be created lazily (first use inside a request) and the
+// adapter must connect the context first. The second trap, found live
+// the same day: the SDK's connectLambda() also sets edgeURL, and with
+// consistency 'strong' every read then throws BlobsConsistencyError
+// (the Lambda payload carries no uncachedEdgeURL) — so the adapter
+// decodes event.blobs itself and sets siteID + token only, no
+// edgeURL, and the client talks to the Blobs API (the origin) instead.
+// These tests exercise that path with a fake Lambda event; getStore()
+// only constructs a client, so no network is involved.
 
 function fakeLambdaEvent() {
   // Same shape Netlify injects: base64 JSON { url, token } in
@@ -294,6 +299,12 @@ function fakeLambdaEvent() {
 function freshServerModule() {
   delete require.cache[require.resolve('../server/index.js')];
   return require('../server/index.js');
+}
+
+function freshAdapterModule() {
+  delete require.cache[require.resolve('../server/index.js')];
+  delete require.cache[require.resolve('../netlify/functions/api.js')];
+  return require('../netlify/functions/api.js');
 }
 
 test('lazy init: requiring the server with TICKET_STORE=blobs and no Blobs context does not throw', (t) => {
@@ -314,16 +325,15 @@ test('lazy init: requiring the server with TICKET_STORE=blobs and no Blobs conte
   }
 });
 
-test('connectLambda wires a fake event: selection then picks the Blobs store, no network', (t) => {
+test('context wiring: a siteID + token context makes selection pick the Blobs store, no network', (t) => {
   const prevMode = process.env.TICKET_STORE;
   const prevContext = process.env.NETLIFY_BLOBS_CONTEXT;
   try {
     delete process.env.NETLIFY_BLOBS_CONTEXT;
-    const { connectLambda } = require('@netlify/blobs');
-    connectLambda(fakeLambdaEvent());
-    // The context is now present (as it is on every Netlify invocation
-    // after the adapter runs connectLambda).
-    assert.ok(process.env.NETLIFY_BLOBS_CONTEXT);
+    // The exact context shape the adapter sets from a Lambda event:
+    // siteID + token, deliberately no edgeURL (see connectBlobsContext).
+    const { setEnvironmentContext } = require('@netlify/blobs');
+    setEnvironmentContext({ siteID: 'test-site', token: 'fake-token', deployID: 'test-deploy' });
 
     process.env.TICKET_STORE = 'blobs';
     let mod = freshTicketStoreModule();
@@ -340,7 +350,7 @@ test('connectLambda wires a fake event: selection then picks the Blobs store, no
   }
 });
 
-test('server health reports blobs after connectLambda (full lazy path, no network)', async (t) => {
+test('server health reports blobs after the context is connected (full lazy path, no network)', async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'already-solved-health-blobs-'));
   const prevKey = process.env.MEKO_API_KEY;
   const prevDir = process.env.DATA_DIR;
@@ -358,8 +368,8 @@ test('server health reports blobs after connectLambda (full lazy path, no networ
     const base = 'http://127.0.0.1:' + server.address().port;
     // Then the invocation connects the context, exactly as the
     // Netlify adapter does before handleRequest.
-    const { connectLambda } = require('@netlify/blobs');
-    connectLambda(fakeLambdaEvent());
+    const { setEnvironmentContext } = require('@netlify/blobs');
+    setEnvironmentContext({ siteID: 'test-site', token: 'fake-token' });
     const health = await new Promise((resolve, reject) => {
       http.get(base + '/api/health', (res) => {
         let body = '';
@@ -378,7 +388,44 @@ test('server health reports blobs after connectLambda (full lazy path, no networ
   }
 });
 
-test('Netlify adapter: an event without blobs skips connectLambda and falls back to the file store', async (t) => {
+test('Netlify adapter: a fake Lambda event makes /api/health report blobs (no edgeURL, no network)', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'already-solved-adapter-blobs-'));
+  const prevKey = process.env.MEKO_API_KEY;
+  const prevDir = process.env.DATA_DIR;
+  const prevMode = process.env.TICKET_STORE;
+  const prevContext = process.env.NETLIFY_BLOBS_CONTEXT;
+  try {
+    delete process.env.MEKO_API_KEY;
+    delete process.env.TICKET_STORE;
+    delete process.env.NETLIFY_BLOBS_CONTEXT;
+    process.env.DATA_DIR = dir;
+    const { handler } = freshAdapterModule();
+    // The real production path: an event carrying event.blobs plus the
+    // site/deploy headers. The adapter must decode it, set the context
+    // without an edgeURL, and the lazily created store must be Blobs.
+    const event = { ...fakeLambdaEvent(), httpMethod: 'GET', path: '/api/health', body: '' };
+    const result = await handler(event);
+    assert.equal(result.statusCode, 200);
+    const health = JSON.parse(result.body);
+    assert.equal(health.status, 'ok');
+    assert.equal(health.ticketStore, 'blobs');
+    // And the context the adapter set carries no edgeURL: a strong
+    // read through it must not hit the BlobsConsistencyError trap.
+    const context = JSON.parse(Buffer.from(process.env.NETLIFY_BLOBS_CONTEXT, 'base64').toString('utf8'));
+    assert.equal(context.siteID, 'test-site');
+    assert.equal(context.edgeURL, undefined);
+  } finally {
+    if (prevKey === undefined) delete process.env.MEKO_API_KEY; else process.env.MEKO_API_KEY = prevKey;
+    if (prevDir === undefined) delete process.env.DATA_DIR; else process.env.DATA_DIR = prevDir;
+    if (prevMode === undefined) delete process.env.TICKET_STORE; else process.env.TICKET_STORE = prevMode;
+    if (prevContext === undefined) delete process.env.NETLIFY_BLOBS_CONTEXT; else process.env.NETLIFY_BLOBS_CONTEXT = prevContext;
+    delete require.cache[require.resolve('../server/index.js')];
+    delete require.cache[require.resolve('../netlify/functions/api.js')];
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('Netlify adapter: an event without blobs skips the context and falls back to the file store', async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'already-solved-adapter-'));
   const prevKey = process.env.MEKO_API_KEY;
   const prevDir = process.env.DATA_DIR;
@@ -389,9 +436,7 @@ test('Netlify adapter: an event without blobs skips connectLambda and falls back
     delete process.env.TICKET_STORE;
     delete process.env.NETLIFY_BLOBS_CONTEXT;
     process.env.DATA_DIR = dir;
-    delete require.cache[require.resolve('../server/index.js')];
-    delete require.cache[require.resolve('../netlify/functions/api.js')];
-    const { handler } = require('../netlify/functions/api.js');
+    const { handler } = freshAdapterModule();
     // A direct/local invocation carries no event.blobs: the adapter
     // must not crash, and the server falls back to the file store.
     const result = await handler({ httpMethod: 'GET', path: '/api/health', headers: {}, body: '' });
