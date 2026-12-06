@@ -12,6 +12,7 @@ const crypto = require('crypto');
 const { createMekoClient, MekoError, isResolutionMemory } = require('./lib/meko');
 const { createStore } = require('./lib/store');
 const { AGENTS, getAgent, resolveAgentId, isValidAgentId, storedByFromMetadata } = require('./lib/agents');
+const { issueTokens, issueFingerprint, findConflicts } = require('./lib/conflicts');
 const { computeMetrics, handleMinutesBetween, minutesSavedForTicket, BASELINE_HANDLE_MINUTES } = require('./lib/metrics');
 const { SEED_TICKETS, buildMemoryText } = require('./lib/seed-data');
 
@@ -353,16 +354,50 @@ async function handleSearchTicket(id) {
   });
   const top = ticket.matches[0];
   const crossAgentTop = top && top.crossAgent ? top : null;
+  // Conflict detection: two stored resolutions about the same issue
+  // that prescribe different fixes form a conflict group, and the desk
+  // must ask which fix stands instead of silently taking the top
+  // score. Groups already decided on this ticket (resolved or
+  // dismissed) stay closed: the trace records the decision, and a new
+  // search only surfaces groups this ticket has not decided yet. A
+  // third disagreeing memory changes the group id, so it surfaces as
+  // a new group.
+  const closed = new Set(ticket.closedConflicts || []);
+  ticket.conflicts = findConflicts(ticket.matches).filter((g) => !closed.has(g.id));
+  const conflictByMemory = new Map();
+  for (const group of ticket.conflicts) {
+    for (const memberId of group.memberIds) conflictByMemory.set(memberId, group.id);
+  }
+  for (const match of ticket.matches) match.conflictId = conflictByMemory.get(match.memoryId) || null;
+  const conflictNote = ticket.conflicts.length > 0
+    ? ' Two stored fixes disagree on this issue (' + ticket.conflicts.length + ' conflict' + (ticket.conflicts.length === 1 ? '' : 's') + '); pick the fix that stands before applying one.'
+    : '';
   traceStep(
     ticket,
     'memory-search',
     ticket.matches.length === 0
       ? 'Memory search ran. No past fix matches this ticket.'
-      : 'Memory search found ' + ticket.matches.length + ' past fix' + (ticket.matches.length === 1 ? '' : 'es') + '. Best match: "' + top.title + '" (relevance ' + (top.score === null ? 'n/a' : top.score.toFixed(2)) + ')' + (crossAgentTop ? ', stored by ' + crossAgentTop.storedByAgent.name + ': reuse across agents.' : '.'),
+      : 'Memory search found ' + ticket.matches.length + ' past fix' + (ticket.matches.length === 1 ? '' : 'es') + '. Best match: "' + top.title + '" (relevance ' + (top.score === null ? 'n/a' : top.score.toFixed(2)) + ')' + (crossAgentTop ? ', stored by ' + crossAgentTop.storedByAgent.name + ': reuse across agents.' : '.') + conflictNote,
     conversationId,
   );
   store.saveTicket(ticket);
-  return { ticket, matches: ticket.matches };
+  return { ticket, matches: ticket.matches, conflicts: ticket.conflicts };
+}
+
+// Shared by apply and conflict resolution: put a stored fix on the
+// ticket, build the draft from it, and record the steps. Does not save
+// the ticket; callers save after adding their own step.
+function applyMemoryToTicket(ticket, memory) {
+  const trace = parseMemoryText(memory.text);
+  const attribution = storedByForMatch(memory, resolveAgentId(ticket.agentId));
+  ticket.appliedMemoryId = memory.id;
+  ticket.appliedMemoryStoredBy = attribution.storedByAgent;
+  ticket.draftReply = buildDraftReply(ticket, trace);
+  traceStep(ticket, 'fix-applied', 'Applied the stored fix from "' + (trace.title || memory.id) + '". The draft reply is ready to edit.', memory.id);
+  if (attribution.crossAgent) {
+    traceStep(ticket, 'cross-agent-reuse', 'Cross-agent reuse: this fix was stored by ' + attribution.storedByAgent.name + ' and is now solving ' + getAgent(resolveAgentId(ticket.agentId)).name + '’s ticket. One shared datapack, both agents.', memory.id);
+  }
+  return { trace, attribution };
 }
 
 async function handleApply(id, body) {
@@ -377,17 +412,77 @@ async function handleApply(id, body) {
   if (!memory || !memory.id) {
     throw httpError(404, 'MEMORY_NOT_FOUND', 'Meko could not read that memory. It may have been deleted.', 'Run the memory search again and pick a match from the fresh results.');
   }
-  const trace = parseMemoryText(memory.text);
-  const attribution = storedByForMatch(memory, resolveAgentId(ticket.agentId));
-  ticket.appliedMemoryId = memory.id;
-  ticket.appliedMemoryStoredBy = attribution.storedByAgent;
-  ticket.draftReply = buildDraftReply(ticket, trace);
-  traceStep(ticket, 'fix-applied', 'Applied the stored fix from "' + (trace.title || memory.id) + '". The draft reply is ready to edit.', memory.id);
-  if (attribution.crossAgent) {
-    traceStep(ticket, 'cross-agent-reuse', 'Cross-agent reuse: this fix was stored by ' + attribution.storedByAgent.name + ' and is now solving ' + getAgent(resolveAgentId(ticket.agentId)).name + '’s ticket. One shared datapack, both agents.', memory.id);
-  }
+  applyMemoryToTicket(ticket, memory);
   store.saveTicket(ticket);
   return { ticket };
+}
+
+function findTicketConflict(ticket, conflictId) {
+  const groups = ticket.conflicts || [];
+  return groups.find((g) => g.id === conflictId) || null;
+}
+
+// Resolve a conflict group by picking one fix: the draft uses the
+// chosen fix, and the trace records which memory was kept and which
+// were set aside. The set-aside memories stay in the match list; only
+// the group is closed.
+async function handleResolveConflict(id, body) {
+  const ticket = store.getTicket(id);
+  if (!ticket) throw httpError(404, 'NOT_FOUND', 'No ticket with id ' + id + ' exists.', 'Go back to the queue and pick a ticket from the list.');
+  if (ticket.status === 'resolved') throw httpError(400, 'ALREADY_RESOLVED', 'This ticket is already resolved.', 'Open a new ticket for a new issue.');
+  if (!body || typeof body.conflictId !== 'string' || !body.conflictId) {
+    throw httpError(400, 'MISSING_FIELD', 'Pick a conflict to resolve.', 'Run the memory search first, then pick a fix from the conflict panel.');
+  }
+  if (!body || typeof body.memoryId !== 'string' || !body.memoryId) {
+    throw httpError(400, 'MISSING_FIELD', 'Pick a fix to keep.', 'Choose one of the disagreeing fixes in the conflict panel.');
+  }
+  const group = findTicketConflict(ticket, body.conflictId);
+  if (!group) throw httpError(404, 'CONFLICT_NOT_FOUND', 'No open conflict with that id on this ticket.', 'Run the memory search again; the conflict list is rebuilt by each search.');
+  if (!group.memberIds.includes(body.memoryId)) {
+    throw httpError(400, 'NOT_A_MEMBER', 'That memory is not part of this conflict.', 'Pick one of the fixes shown in the conflict panel.');
+  }
+  const conversationId = await ensureConversation(ticket);
+  const memory = await meko.getMemory(body.memoryId, conversationId);
+  if (!memory || !memory.id) {
+    throw httpError(404, 'MEMORY_NOT_FOUND', 'Meko could not read that memory. It may have been deleted.', 'Run the memory search again and pick a fix from the fresh results.');
+  }
+  const { trace, attribution } = applyMemoryToTicket(ticket, memory);
+  const rejected = group.members.filter((m) => m.memoryId !== body.memoryId);
+  const chosenBy = attribution.storedByAgent ? ' (stored by ' + attribution.storedByAgent.name + ')' : '';
+  traceStep(
+    ticket,
+    'conflict-resolved',
+    'Conflict resolved: kept "' + (trace.title || memory.id) + '"' + chosenBy + ' and set aside ' + rejected.map((m) => '"' + m.title + '"' + (m.storedByAgent ? ' (stored by ' + m.storedByAgent.name + ')' : '')).join(', ') + '. The draft uses the kept fix.',
+    memory.id,
+  );
+  ticket.conflicts = (ticket.conflicts || []).filter((g) => g.id !== group.id);
+  ticket.closedConflicts = [...(ticket.closedConflicts || []), group.id];
+  store.saveTicket(ticket);
+  return { ticket, conflicts: ticket.conflicts };
+}
+
+// Dismiss a conflict group as not a real disagreement. The group is
+// remembered on the ticket so a later search does not surface it again;
+// the memories themselves are untouched.
+async function handleDismissConflict(id, body) {
+  const ticket = store.getTicket(id);
+  if (!ticket) throw httpError(404, 'NOT_FOUND', 'No ticket with id ' + id + ' exists.', 'Go back to the queue and pick a ticket from the list.');
+  if (ticket.status === 'resolved') throw httpError(400, 'ALREADY_RESOLVED', 'This ticket is already resolved.', 'Open a new ticket for a new issue.');
+  if (!body || typeof body.conflictId !== 'string' || !body.conflictId) {
+    throw httpError(400, 'MISSING_FIELD', 'Pick a conflict to dismiss.', 'Run the memory search first, then dismiss the group in the conflict panel.');
+  }
+  const group = findTicketConflict(ticket, body.conflictId);
+  if (!group) throw httpError(404, 'CONFLICT_NOT_FOUND', 'No open conflict with that id on this ticket.', 'Run the memory search again; the conflict list is rebuilt by each search.');
+  traceStep(
+    ticket,
+    'conflict-dismissed',
+    'Not a conflict: ' + group.members.map((m) => '"' + m.title + '"' + (m.storedByAgent ? ' (stored by ' + m.storedByAgent.name + ')' : '')).join(' and ') + ' address different issues after all. The group will not be shown again on this ticket.',
+    null,
+  );
+  ticket.closedConflicts = [...(ticket.closedConflicts || []), group.id];
+  ticket.conflicts = (ticket.conflicts || []).filter((g) => g.id !== group.id);
+  store.saveTicket(ticket);
+  return { ticket, conflicts: ticket.conflicts };
 }
 
 async function handleDraft(id, body) {
@@ -448,6 +543,11 @@ async function handleResolve(id, body) {
   ].join('\n');
   const fromMemory = Boolean(ticket.appliedMemoryId);
   const agent = getAgent(resolveAgentId(ticket.agentId));
+  // The issue fingerprint is stored with the resolution so a later
+  // search can tell "same issue, different fix" without re-reading
+  // text. Seeds and pre-conflict memories carry no fingerprint and can
+  // never be part of a conflict group.
+  const tokens = issueTokens(ticket.title, ticket.description);
   const { id: memoryId } = await meko.addMemory({
     text: memoryText,
     conversationId,
@@ -461,6 +561,8 @@ async function handleResolve(id, body) {
       fromMemory,
       appliedMemoryId: ticket.appliedMemoryId || null,
       appliedMemoryStoredBy: ticket.appliedMemoryStoredBy || null,
+      issueTokens: tokens,
+      issueFingerprint: issueFingerprint(tokens),
       demo: false,
     },
   });
@@ -674,6 +776,8 @@ async function handleRequest(req, res) {
     if (req.method === 'GET' && parts[1] === 'tickets' && parts[2] && parts.length === 3) return sendJson(res, 200, await handleGetTicket(parts[2]));
     if (req.method === 'POST' && parts[1] === 'tickets' && parts[3] === 'search') return sendJson(res, 200, await handleSearchTicket(parts[2]));
     if (req.method === 'POST' && parts[1] === 'tickets' && parts[3] === 'apply') return sendJson(res, 200, await handleApply(parts[2], await readBody(req)));
+    if (req.method === 'POST' && parts[1] === 'tickets' && parts[3] === 'resolve-conflict') return sendJson(res, 200, await handleResolveConflict(parts[2], await readBody(req)));
+    if (req.method === 'POST' && parts[1] === 'tickets' && parts[3] === 'dismiss-conflict') return sendJson(res, 200, await handleDismissConflict(parts[2], await readBody(req)));
     if (req.method === 'POST' && parts[1] === 'tickets' && parts[3] === 'draft') return sendJson(res, 200, await handleDraft(parts[2], await readBody(req)));
     if (req.method === 'POST' && parts[1] === 'tickets' && parts[3] === 'send-reply') return sendJson(res, 200, await handleSendReply(parts[2]));
     if (req.method === 'POST' && parts[1] === 'tickets' && parts[3] === 'resolve') return sendJson(res, 200, await handleResolve(parts[2], await readBody(req)));

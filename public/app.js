@@ -227,6 +227,7 @@ function renderTicketDetail() {
     $('resolveNote').textContent = '';
     $('resolveNote').className = 'field-note';
   }
+  renderConflicts(t);
   renderMatches(t);
   renderDraft(t);
   renderResolveForm(t);
@@ -234,6 +235,71 @@ function renderTicketDetail() {
   stopConversationPolling();
   $('conversationLog').hidden = true;
   $('conversationBtn').textContent = 'Conversation log';
+}
+
+// --- Conflict detection -----------------------------------------------------
+// When two stored resolutions disagree on the same issue, the search
+// returns a conflict group and the desk asks which fix stands instead
+// of silently taking the top score. "Use this fix" applies that fix and
+// records the choice on the trace; "Not a conflict" dismisses the group
+// for this ticket. The server decides what counts as a conflict (see
+// server/lib/conflicts.js); the frontend only renders what it is told.
+
+function renderConflicts(t) {
+  const box = $('conflictsList');
+  const groups = (t.conflicts || []).filter((g) => g && Array.isArray(g.members) && g.members.length > 1);
+  if (groups.length === 0) { box.innerHTML = ''; return; }
+  box.innerHTML = groups.map((g) => {
+    const options = g.members.map((m) => {
+      const storedBy = m.storedByAgent;
+      const applied = t.appliedMemoryId === m.memoryId;
+      return '<div class="conflict-option' + (applied ? ' is-applied' : '') + '">' +
+        '<p class="conflict-fix">' + escapeHtml(m.fix || 'No fix text stored.') + '</p>' +
+        '<p class="match-meta">' + (storedBy ? 'Stored by ' + escapeHtml(storedBy.name) + ' · ' : '') + 'relevance ' + (m.score === null ? 'n/a' : m.score.toFixed(2)) + (m.createdAt ? ' · stored ' + escapeHtml(formatTime(m.createdAt)) : '') + '</p>' +
+        '<p class="match-meta">Memory <code>' + escapeHtml(m.memoryId) + '</code></p>' +
+        (applied ? '<p class="match-applied">Applied to the draft reply.</p>' : '') +
+        (t.status === 'resolved' ? '' : '<button class="btn btn-primary btn-small" type="button" data-action="resolve-conflict" data-conflict-id="' + escapeHtml(g.id) + '" data-memory-id="' + escapeHtml(m.memoryId) + '"' + (applied ? ' disabled' : '') + '>' + (applied ? 'Fix applied' : 'Use this fix') + '</button>') +
+        '</div>';
+    }).join('');
+    return '<section class="conflict-panel" aria-label="Conflicting fixes">' +
+      '<h4>Two stored fixes disagree</h4>' +
+      '<p class="conflict-note">Both fixes claim to solve this issue, but they say different things. Pick the one that stands; the other is set aside on the trace. If they are not really about the same issue, dismiss the group.</p>' +
+      '<div class="conflict-options">' + options + '</div>' +
+      (t.status === 'resolved' ? '' : '<button class="btn btn-secondary btn-small" type="button" data-action="dismiss-conflict" data-conflict-id="' + escapeHtml(g.id) + '">Not a conflict</button>') +
+      '</section>';
+  }).join('');
+}
+
+async function resolveConflict(conflictId, memoryId, button) {
+  const t = state.selectedTicket;
+  if (!t) return;
+  if (setBusy('resolve-conflict', button, 'Applying fix…')) return;
+  try {
+    const data = await api('/api/tickets/' + encodeURIComponent(t.id) + '/resolve-conflict', { method: 'POST', body: JSON.stringify({ conflictId, memoryId }) });
+    state.selectedTicket = data.ticket;
+    renderTicketDetail();
+    showToast('Conflict resolved. The draft uses the fix you picked.');
+    clearBusy('resolve-conflict', button, 'Fix applied', true);
+  } catch (err) {
+    showToast('Could not resolve the conflict. ' + err.message + ' ' + (err.recovery || ''));
+    clearBusy('resolve-conflict', button, 'Could not apply. Try again.', false);
+  }
+}
+
+async function dismissConflict(conflictId, button) {
+  const t = state.selectedTicket;
+  if (!t) return;
+  if (setBusy('dismiss-conflict', button, 'Dismissing…')) return;
+  try {
+    const data = await api('/api/tickets/' + encodeURIComponent(t.id) + '/dismiss-conflict', { method: 'POST', body: JSON.stringify({ conflictId }) });
+    state.selectedTicket = data.ticket;
+    renderTicketDetail();
+    showToast('Conflict dismissed. It will not be shown again on this ticket.');
+    clearBusy('dismiss-conflict', button, 'Dismissed', true);
+  } catch (err) {
+    showToast('Could not dismiss the conflict. ' + err.message + ' ' + (err.recovery || ''));
+    clearBusy('dismiss-conflict', button, 'Could not dismiss. Try again.', false);
+  }
 }
 
 function renderMatches(t) {
@@ -296,6 +362,8 @@ const TRACE_LABELS = {
   'memory-search': 'Memory search',
   'fix-applied': 'Fix applied',
   'cross-agent-reuse': 'Fix reused across agents',
+  'conflict-resolved': 'Conflict resolved',
+  'conflict-dismissed': 'Conflict dismissed',
   'draft-edited': 'Draft edited',
   'reply-sent': 'Reply sent',
   'resolution-stored': 'Resolution stored',
@@ -806,6 +874,8 @@ document.addEventListener('click', (event) => {
   if (action === 'refresh-conversation') refreshConversationLog();
   if (action === 'search-again') runSearch();
   if (action === 'apply') applyMatch(target.dataset.memoryId, target);
+  if (action === 'resolve-conflict') resolveConflict(target.dataset.conflictId, target.dataset.memoryId, target);
+  if (action === 'dismiss-conflict') dismissConflict(target.dataset.conflictId, target);
   if (action === 'open-memory') openMemoryDialog(target.dataset.memoryId);
 });
 
