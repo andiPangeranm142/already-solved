@@ -147,9 +147,12 @@ Function events to the existing `handleRequest` (no product-logic change);
 
 ⚠️ Free-plan synchronous functions cap at **10s** (cannot be raised on
 Free; 26s needs Pro). Measured live 5 Dec 2026 through the adapter:
-`/api/health` 2.2s, `/api/memories` 5.4s, search 0.7s — inside the cap, but
-`/api/memories` is tight. If a Meko call ever exceeds 10s, the function
-returns 502; retry once.
+`/api/health` 2.2s, `/api/memories` 5.4s, search 0.7s. Since 6 Dec 2026
+`/api/memories` can no longer hit the cap: it is stale-while-revalidate
+(10-min TTL, background refresh) with an 8.5s fetch timeout, so the worst
+case is a fast 503 (`MEMORIES_LOADING`, Try again), never a 502. Deploy
+with `./scripts/deploy-netlify.sh`, which warms the cache right after
+deploying so the first visitor never takes the cold hit.
 
 1. `npx -y netlify-cli login` (OAuth via GitHub `andiPangeranm142`).
 2. `netlify link` or `netlify sites:create --name already-solved` (Free).
@@ -158,8 +161,10 @@ returns 502; retry once.
    `sed -n '8s/^Key: //p' <key-file> | netlify env:set MEKO_API_KEY --context production`
    `netlify env:set MEKO_DATAPACK_ID --context production` (= c98ebdf5-...)
    `netlify env:set DATA_DIR --context production` (= /tmp/already-solved-data)
-4. `netlify deploy --prod`, then verify `/api/health` → `status: "ok"`,
-   `meko: "connected"`, plus dashboard search + decision trace.
+4. `./scripts/deploy-netlify.sh` (deploys with the CLI, then warms the
+   cache: `/api/health` + `/api/memories?refresh=1` + a cached read).
+   Verify `/api/health` → `status: "ok"`, `meko: "connected"`, plus
+   dashboard search + decision trace.
 5. Add the site URL as the Demo Link on the HackerEarth submission.
 
 ## Shared notes

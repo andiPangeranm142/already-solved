@@ -188,14 +188,60 @@ async function housekeepingConversation() {
 }
 
 // --- Memories list cache (F5) ----------------------------------------------
-// The enriched memories list is slow (~6s) because Meko answers each
-// per-row get_by_id call slowly; parallelising further does not help.
-// Cache the finished list for 60s and invalidate it whenever a memory
-// is stored, promoted, corrected, or seeded. The manual Refresh button
-// bypasses the cache with ?refresh=1.
-const MEMORIES_CACHE_TTL_MS = 60 * 1000;
+// The enriched memories list is slow (~4-7s live) because Meko answers
+// each per-row get_by_id call slowly; parallelising further does not help.
+// On a serverless host the function itself is capped at 10s, so a slow
+// Meko call on a cold instance used to end in a 502. Three defences:
+//   1. A long TTL (10 min). The list only changes through this app
+//      (resolve / promote / correct / seed), and every one of those
+//      calls invalidateMemoriesCache(), so a cached list is fresh unless
+//      a memory was changed outside the app. 10 minutes bounds that
+//      out-of-band staleness; the 12 demo seeds never change.
+//   2. Stale-while-revalidate: a stale-but-present list is served
+//      immediately while a background refresh updates the cache. (On
+//      serverless the background refresh is best-effort: if the runtime
+//      freezes the instance, the next request retries it.)
+//   3. A hard fetch timeout (8.5s, inside the 10s function cap). A cold
+//      request that times out gets a fast 503 JSON the UI already
+//      renders with a Try again button, never a 502. If a stale list
+//      exists, the timeout serves that instead (flagged stale: true).
+//   Refresh / ?refresh=1 still forces a live read; on a timeout it
+//   falls back to the stale list when one exists, else the 503.
+//   TTL and timeout are env-overridable for tests (MEMORIES_CACHE_TTL_MS,
+//   MEMORIES_FETCH_TIMEOUT_MS); the defaults are the production values.
+const MEMORIES_CACHE_TTL_MS = Number(process.env.MEMORIES_CACHE_TTL_MS || 10 * 60 * 1000);
+const MEMORIES_FETCH_TIMEOUT_MS = Number(process.env.MEMORIES_FETCH_TIMEOUT_MS || 8500);
 let memoriesCache = { at: 0, body: null };
-function invalidateMemoriesCache() { memoriesCache = { at: 0, body: null }; }
+let memoriesCacheGen = 0;
+let memoriesRefreshInFlight = null;
+function invalidateMemoriesCache() {
+  memoriesCache = { at: 0, body: null };
+  memoriesCacheGen++;
+}
+// One shared in-flight fetch: concurrent requests never stack duplicate
+// Meko calls. A refresh that started before a mutation does not
+// overwrite the invalidation (generation guard).
+function refreshMemoriesCache() {
+  if (memoriesRefreshInFlight) return memoriesRefreshInFlight;
+  const gen = memoriesCacheGen;
+  memoriesRefreshInFlight = fetchMemoriesList()
+    .then((body) => {
+      if (gen === memoriesCacheGen) memoriesCache = { at: Date.now(), body };
+      return body;
+    })
+    .finally(() => { memoriesRefreshInFlight = null; });
+  return memoriesRefreshInFlight;
+}
+function withFetchTimeout(promise) {
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error('MEMORIES_FETCH_TIMEOUT')), MEMORIES_FETCH_TIMEOUT_MS);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+function withMemoriesMeta(body, stale, at) {
+  return { ...body, cachedAt: new Date(at).toISOString(), stale };
+}
 
 // --- Route handlers ---------------------------------------------------------
 
@@ -477,10 +523,7 @@ async function handleListConversations() {
   return { conversations: list?.conversations || list || [] };
 }
 
-async function handleListMemories(forceRefresh) {
-  if (!forceRefresh && memoriesCache.body && Date.now() - memoriesCache.at < MEMORIES_CACHE_TTL_MS) {
-    return memoriesCache.body;
-  }
+async function fetchMemoriesList() {
   const conversationId = await housekeepingConversation();
   // Enriched: get_all rows carry no metadata, so each row is read back
   // for its metadata (demo label, seed ticket, customer) and full text.
@@ -499,9 +542,30 @@ async function handleListMemories(forceRefresh) {
     // Search already excludes promoted memories, so only the list needs
     // this rule.
     .filter((m) => m.trace && m.trace.fix);
-  const body = { memories, total: memories.length, rawTotal: regular.total + promoted.total, regularTotal: regular.total, promotedTotal: promoted.total };
-  memoriesCache = { at: Date.now(), body };
-  return body;
+  return { memories, total: memories.length, rawTotal: regular.total + promoted.total, regularTotal: regular.total, promotedTotal: promoted.total };
+}
+
+async function handleListMemories(forceRefresh) {
+  const cached = memoriesCache.body;
+  const fresh = cached && Date.now() - memoriesCache.at < MEMORIES_CACHE_TTL_MS;
+  if (!forceRefresh && fresh) return withMemoriesMeta(cached, false, memoriesCache.at);
+  if (!forceRefresh && cached) {
+    // Stale-while-revalidate: answer now, refresh in the background.
+    refreshMemoriesCache().catch(() => {});
+    return withMemoriesMeta(cached, true, memoriesCache.at);
+  }
+  // No usable cache: fetch with a hard timeout inside the 10s function
+  // cap, so a slow Meko call can never produce a 502.
+  try {
+    const body = await withFetchTimeout(refreshMemoriesCache());
+    return withMemoriesMeta(body, false, Date.now());
+  } catch (err) {
+    if (cached) return withMemoriesMeta(cached, true, memoriesCache.at);
+    if (err && err.message === 'MEMORIES_FETCH_TIMEOUT') {
+      throw httpError(503, 'MEMORIES_LOADING', 'The memories list is still loading from Meko.', 'Wait a moment and press Try again.');
+    }
+    throw err;
+  }
 }
 
 async function handleUpdateMemory(id, body) {
