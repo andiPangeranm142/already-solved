@@ -14,10 +14,12 @@
 # matches so the gate, not their absence, is what hid the panel.
 # Cleans up after itself: deletes both resolution memories it created
 # (verified gone by a re-list) and leaves the datapack as it found it.
-# The seeded demo memories stay. The third ticket is left open in the
-# server's ephemeral ticket store; it is never resolved or promoted.
-# The dismiss path is covered by the mock suite (tests/conflicts.test.js)
-# and is not exercised live here.
+# It also deletes the 5 test tickets and the session entries its
+# resolves created from the Blobs ticket store, leaving the live queue
+# and dashboard metrics as it found them (the store persists across
+# deploys since 6 Dec 2026, so leftovers no longer evaporate like
+# the old /tmp store). The dismiss path is covered by the mock suite
+# (tests/conflicts.test.js) and is not exercised live here.
 #
 # Why bash + curl: Node fetch from this VM cannot reach Netlify or Meko
 # (egress proxy / undici incompatibility, see README Honest limits);
@@ -27,6 +29,9 @@
 # Usage: MEKO_API_KEY=<key> ./scripts/live-conflict-e2e.sh [baseUrl]
 #   The key is used ONLY for the cleanup delete calls to Meko, and is
 #   never printed. MEKO_DATAPACK_ID defaults to the project datapack.
+#   Ticket/session cleanup needs the Netlify CLI logged in (same binary
+#   and login as deploy-netlify.sh); without it the script warns and
+#   lists the blob keys to delete by hand.
 # Prints ids, scores and the pass/fail verdict. Never prints the key.
 set -u
 BASE="${1:-https://already-solved.netlify.app}"
@@ -41,6 +46,12 @@ DIAGNOSIS_A="The identity provider posted the SAML response to the old callback 
 DIAGNOSIS_B="The callback mismatch cannot be fixed from our side quickly, so SSO is paused until the identity provider is reconfigured."
 
 fail() { echo "LIVE CONFLICT E2E FAILED: $1" >&2; exit 1; }
+
+# The ticket store is a shared Blobs store (6 Dec 2026): tickets and
+# session entries created here persist after the run, unlike the old
+# /tmp store where they evaporated on instance recycle.
+CLI="$HOME/.npm/_npx/da5c1b6ea715e8b4/node_modules/netlify-cli/bin/run.js"
+STORE="already-solved-desk"
 
 api() { # api METHOD PATH [BODY]
   local method="$1" path="$2" body="${3:-}"
@@ -68,6 +79,16 @@ echo "health before: $(printf '%s' "$HEALTH_BEFORE" | jq -c '{meko, datapack, me
 COUNT_BEFORE="$(printf '%s' "$HEALTH_BEFORE" | jq -r '.memoryCount')"
 MEM_BEFORE="$(api_json GET '/api/memories?refresh=1')"
 echo "memories before: total=$(printf '%s' "$MEM_BEFORE" | jq -r '.total') rawTotal=$(printf '%s' "$MEM_BEFORE" | jq -r '.rawTotal')"
+METRICS_BEFORE="$(api_json GET /api/metrics)"
+RESOLVED_BEFORE="$(printf '%s' "$METRICS_BEFORE" | jq -r '.totalResolved')"
+# Session keys present before the run, so cleanup only deletes the ones
+# this run created (each resolve appends one key; the keys are random
+# and cannot be derived from ticket ids). Needs the Netlify CLI.
+SESSIONS_BEFORE=""
+if [ -f "$CLI" ]; then
+  export XDG_CONFIG_HOME=/tmp/netlify-config NETLIFY_USE_LEGACY_AUTH_STORAGE=1
+  SESSIONS_BEFORE="$(node "$CLI" blobs:list "$STORE" --prefix sessions/ 2>/dev/null | grep -o 'sessions/[^ |]*' || true)"
+fi
 
 # Regression: the old flow still works (seed ticket -> 5 matches,
 # seed-01 top ~0.75, trace 3 steps).
@@ -234,4 +255,38 @@ HEALTH_AFTER="$(api_json GET /api/health)"
 COUNT_AFTER="$(printf '%s' "$HEALTH_AFTER" | jq -r '.memoryCount')"
 echo "cleanup: both test memories verified deleted. memoryCount before=$COUNT_BEFORE after=$COUNT_AFTER"
 [ "$COUNT_AFTER" = "$COUNT_BEFORE" ] || echo "WARNING: memoryCount changed ($COUNT_BEFORE -> $COUNT_AFTER); check the datapack for leftovers."
+
+# Tickets and sessions: delete the 5 test tickets and any session
+# entries this run created (the two resolves append one each), so the
+# live queue and dashboard metrics are exactly as before.
+if [ -f "$CLI" ]; then
+  export XDG_CONFIG_HOME=/tmp/netlify-config NETLIFY_USE_LEGACY_AUTH_STORAGE=1
+  for id in "$REG_ID" "$RAKA_ID" "$MAYA_ID" "$THIRD_ID" "$UNRELATED_ID"; do
+    if node "$CLI" blobs:delete "$STORE" "tickets/$id.json" >/dev/null 2>&1; then
+      echo "cleanup: deleted tickets/$id.json"
+    else
+      echo "cleanup: WARNING: could not delete tickets/$id.json - delete it by hand: netlify blobs:delete $STORE tickets/$id.json" >&2
+    fi
+  done
+  SESSIONS_AFTER="$(node "$CLI" blobs:list "$STORE" --prefix sessions/ 2>/dev/null | grep -o 'sessions/[^ |]*' || true)"
+  for key in $SESSIONS_AFTER; do
+    if ! printf '%s\n' "$SESSIONS_BEFORE" | grep -qx "$key"; then
+      if node "$CLI" blobs:delete "$STORE" "$key" >/dev/null 2>&1; then
+        echo "cleanup: deleted $key"
+      else
+        echo "cleanup: WARNING: could not delete $key" >&2
+      fi
+    fi
+  done
+  QUEUE_AFTER="$(api_json GET /api/tickets)"
+  for id in "$REG_ID" "$RAKA_ID" "$MAYA_ID" "$THIRD_ID" "$UNRELATED_ID"; do
+    printf '%s' "$QUEUE_AFTER" | jq -e --arg id "$id" '.tickets[] | select(.id == $id)' >/dev/null && fail "test ticket $id still listed after cleanup."
+  done
+  METRICS_AFTER="$(api_json GET /api/metrics)"
+  RESOLVED_AFTER="$(printf '%s' "$METRICS_AFTER" | jq -r '.totalResolved')"
+  [ "$RESOLVED_AFTER" = "$RESOLVED_BEFORE" ] || echo "WARNING: totalResolved changed ($RESOLVED_BEFORE -> $RESOLVED_AFTER); check the Blobs sessions for leftovers."
+  echo "cleanup: test tickets and sessions removed; queue and metrics back to before."
+else
+  echo "cleanup: WARNING: Netlify CLI not found at $CLI - test tickets left in the live queue; delete by hand: netlify blobs:delete $STORE tickets/<id>.json for $REG_ID $RAKA_ID $MAYA_ID $THIRD_ID $UNRELATED_ID" >&2
+fi
 echo "LIVE CONFLICT E2E: PASS"
