@@ -4,6 +4,12 @@
 // the ticket queue, each ticket's trace, and the resolution log the
 // dashboard metrics are computed from. Writes go through a temp file +
 // rename so a crash cannot leave a half-written file behind.
+//
+// This is the LOCAL store only. On Netlify the ticket store is the shared
+// Netlify Blobs store (server/lib/blob-store.js), chosen by
+// server/lib/ticket-store.js — the file store is what local dev and the
+// tests use. Both stores share the same async method surface so the
+// handlers in server/index.js do not care which backend is live.
 'use strict';
 
 const fs = require('fs');
@@ -34,19 +40,20 @@ function createStore(dataDir) {
   }
 
   return {
+    backend: 'file',
     dataDir: dir,
 
-    listTickets() {
+    async listTickets() {
       const tickets = readJson(ticketsFile, []);
       return Array.isArray(tickets) ? tickets : [];
     },
 
-    getTicket(id) {
-      return this.listTickets().find((t) => t.id === id) || null;
+    async getTicket(id) {
+      return (await this.listTickets()).find((t) => t.id === id) || null;
     },
 
-    saveTicket(ticket) {
-      const tickets = this.listTickets();
+    async saveTicket(ticket) {
+      const tickets = await this.listTickets();
       const index = tickets.findIndex((t) => t.id === ticket.id);
       if (index >= 0) tickets[index] = ticket;
       else tickets.push(ticket);
@@ -54,20 +61,20 @@ function createStore(dataDir) {
       return ticket;
     },
 
-    readSessions() {
+    async readSessions() {
       const sessions = readJson(sessionsFile, []);
       return Array.isArray(sessions) ? sessions : [];
     },
 
-    appendSession(entry) {
-      const sessions = this.readSessions();
+    async appendSession(entry) {
+      const sessions = await this.readSessions();
       sessions.push(entry);
       writeJson(sessionsFile, sessions);
       return entry;
     },
 
     // Test/support helper: replace the whole session log.
-    writeSessions(entries) {
+    async writeSessions(entries) {
       writeJson(sessionsFile, entries);
     },
   };

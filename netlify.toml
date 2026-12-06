@@ -12,9 +12,20 @@
 # never a 502. ./scripts/deploy-netlify.sh warms the cache right after
 # each deploy, so the first visitor never takes the cold hit.
 #
-# NOTE: DATA_DIR must be writable. Only /tmp is writable in a function, so
-# the local ticket store lives under /tmp. Memories stay in the Meko cloud
-# datapack either way.
+# NOTE: DATA_DIR is the LOCAL ticket store only (local dev + tests).
+# Since 6 Dec 2026 the live demo keeps tickets and the session log in a
+# shared Netlify Blobs store (`already-solved-desk`, strong consistency;
+# see server/lib/blob-store.js + server/lib/ticket-store.js), because
+# /tmp is per-instance: 20 concurrent GET /api/tickets once returned
+# 1 ticket on 14 calls and 19 on 6. The function picks Blobs whenever
+# the platform-injected Blobs context is present and falls back to
+# DATA_DIR JSON files otherwise; /api/health reports the live backend
+# as `ticketStore`. Memories stay in the Meko cloud datapack either way.
+# NOTE: variables in [build.environment] do NOT reach Functions at
+# runtime (Netlify docs: only UI/CLI/API variables do). Do not try to
+# force the store from here: to require Blobs loudly in production,
+# set TICKET_STORE=blobs with `netlify env:set` (or the UI/API) instead;
+# TICKET_STORE=file forces the local store, unset means auto-detect.
 
 [build]
   publish = "public"

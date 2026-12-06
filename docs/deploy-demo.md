@@ -145,6 +145,70 @@ against netlify.com/pricing 5 Dec 2026). A production deploy costs
 Function events to the existing `handleRequest` (no product-logic change);
 `netlify.toml` publishes `public/` and rewrites `/api/*` to the function.
 
+### Ticket store: Netlify Blobs, not /tmp (6 Dec 2026)
+
+The bug: the ticket queue and session log lived in `DATA_DIR`
+(`/tmp/already-solved-data`), and /tmp is per-instance on Netlify.
+Measured live while staging deck screenshots: 20 concurrent
+`GET /api/tickets` returned 1 ticket on 14 calls and 19 on 6. A ticket
+created on one instance could vanish from the queue when the next read
+landed on another — a real risk when judges open the demo at the same
+time and on Demo Day.
+
+The fix (6 Dec 2026): tickets and session
+entries live in a site-scoped Netlify Blobs store named
+`already-solved-desk`, one key per ticket (`tickets/<id>.json`) and one
+key per session entry (`sessions/<unique>.json`), with
+`consistency: 'strong'` so a write is visible to every instance the
+moment it returns. Per-key writes are the point: Netlify warns against
+read-modify-write on a single blob key, and one key per ticket means
+creates never overwrite each other (same-ticket overwrites are
+last-write-wins, as before). The store interface is unchanged
+(`server/lib/store.js` + `server/lib/blob-store.js` share one async
+surface; `server/lib/ticket-store.js` picks the backend), so no
+endpoint, response shape, or UI changed. `/api/health` reports the
+live backend as `ticketStore` (`blobs` or `file`).
+
+Why Blobs and not Meko: the app already creates a Meko conversation
+per ticket, but Meko turns arrive late (7.9–35s observed) and
+conversation reads are slow — a ticket store on Meko would show stale
+queues and risk the 10s function cap on every queue read, and it would
+pollute the 12-seed datapack. Blobs is the platform's own shared
+store: zero-config in functions (credentials are injected as
+`NETLIFY_BLOBS_CONTEXT`, no token to manage), included on every plan
+drawing from the same 300-credit monthly pool (Netlify publishes no
+standalone per-operation rate for Blobs; this demo moves a few KB of
+JSON in tens of operations a day, far inside the pool), and a
+site-scoped store persists across deploys. `@netlify/blobs` 11.x needs
+Node >= 22.12; Netlify's default Node is 24, so the current version
+is safe. Verified from the official Blobs docs + `@netlify/blobs`
+README + type definitions, 6 Dec 2026.
+
+Backend selection (`server/lib/ticket-store.js`):
+- `TICKET_STORE=blobs` — Blobs, and fail loudly (no silent fallback)
+  if the Blobs context is missing. Set it with `netlify env:set` (or
+  the UI/API): variables in `netlify.toml` `[build.environment]` do
+  NOT reach Functions at runtime (Netlify docs), so the file cannot
+  force this. Note: `netlify env:set` failed from this VM on 6 Dec
+  2026 (CLI error `Missing required path variable 'account_id'`);
+  production currently relies on auto-detect below — verify live via
+  `/api/health` right after deploy (it must read
+  `ticketStore: "blobs"`).
+- `TICKET_STORE=file` — local JSON store, always.
+- unset — auto-detect: Blobs when the platform-injected context is
+  present, file store otherwise (local dev, tests).
+
+Limits, honestly: the Blobs store persists across deploys, so demo
+tickets and resolved-session counts accumulate until cleared — clear
+them before Demo Day with the CLI (`netlify blobs:list
+already-solved-desk --prefix tickets/` then `netlify blobs:delete
+already-solved-desk <key>` per key; same for `sessions/`), or the
+dashboard shows stale demo traffic. A deploy does not reset the queue
+anymore (the old "fresh DATA_DIR starts at 0" pre-flight no longer
+applies; the Meko datapack is unaffected by clearing Blobs). Strong
+consistency costs slower reads than the eventual default; at demo
+scale (tens of tickets) the list is still well inside the 10s cap.
+
 ⚠️ Free-plan synchronous functions cap at **10s** (cannot be raised on
 Free; 26s needs Pro). Measured live 5 Dec 2026 through the adapter:
 `/api/health` 2.2s, `/api/memories` 5.4s, search 0.7s. Since 6 Dec 2026
@@ -171,8 +235,10 @@ deploying so the first visitor never takes the cold hit.
 
 - No re-seed needed: the 12 seed resolutions already live in the Meko
   datapack. `POST /api/seed-demo` is idempotent if seeding is ever needed.
-- Local state (tickets, session metrics) lives in `DATA_DIR` and resets on
-  restart/redeploy on either host. Meko memories persist in the cloud
+- Local state (tickets, session metrics) lives in `DATA_DIR` only for
+  local dev and tests. On Netlify it lives in the shared Blobs store
+  (see Option E) and persists across deploys; clear it before Demo Day
+  with `netlify blobs:delete`. Meko memories persist in the cloud
   datapack, so past fixes survive restarts.
 - The server already respects the `PORT` environment variable and binds all
   interfaces, so no code change is needed for Koyeb/Render/Codespaces.
