@@ -34,6 +34,27 @@ const FIX_JACCARD_MAX = 0.5;
 // A fix shorter than this many content tokens cannot be compared
 // honestly, so it falls back to plain text inequality.
 const MIN_FIX_TOKENS = 3;
+// Relevance gate: a conflict group only surfaces when it is about THIS
+// ticket, not merely about an issue two stored fixes disagree on. Meko
+// returns the top 5 matches for any query, and unrelated memories
+// routinely score 0.29-0.37 (the seed band); two disagreeing memories
+// for one issue therefore used to appear on every ticket once they were
+// in the top 5. A group is shown only when its best member is a strong
+// match for the current ticket, clearing BOTH bars:
+//   - absolute: best member score >= GROUP_MIN_BEST_SCORE (0.5), and
+//   - relative: best member score >= GROUP_MIN_TOP_FRACTION (0.6) of
+//     the search's top score.
+// Measured live 6 Dec 2026 (see docs/conflicts.md): on an SSO ticket
+// the disagreeing SSO memories scored 0.84 / 0.43 (best 0.84, top
+// 0.84) -> shown; on a Safari-checkout ticket the same memories scored
+// 0.33 / 0.32 against a 0.75 top seed -> hidden. The gate uses the
+// group's BEST member score, not its worst: the two SSO fixes score
+// very differently against their own issue (0.84 vs 0.43), and the
+// weaker member is relevant by sharing the issue fingerprint, not by
+// its own score. A group that fails the gate is hidden, not dismissed:
+// it can surface again on another ticket where it is relevant.
+const GROUP_MIN_BEST_SCORE = 0.5;
+const GROUP_MIN_TOP_FRACTION = 0.6;
 
 // Light suffix stripping so "loops" and "looping" count as the same
 // word. The same stemming runs on both sides, so a quirk (e.g. "glass"
@@ -108,12 +129,36 @@ function issueTokensFromMetadata(metadata) {
   return metadata.issueTokens.filter((t) => typeof t === 'string' && t);
 }
 
+// The effective relevance threshold for a search whose best match
+// scores topScore: the group must clear both the absolute floor and
+// the relative bar.
+function relevanceThreshold(topScore) {
+  return Math.max(GROUP_MIN_BEST_SCORE, GROUP_MIN_TOP_FRACTION * (topScore || 0));
+}
+
+function bestScoreOf(members) {
+  return members.reduce((best, m) => Math.max(best, typeof m.score === 'number' ? m.score : 0), 0);
+}
+
+// A group is relevant to the current ticket when its best-matching
+// member clears the threshold. Null scores count as 0 (no signal, so
+// the group hides rather than showing on unknown relevance).
+function groupRelevant(members, topScore) {
+  return bestScoreOf(members) >= relevanceThreshold(topScore);
+}
+
 // Group the matches of one search into conflict groups. A group is two
 // or more matches that are about the same issue (Dice >= 0.5 on issue
 // tokens) but prescribe different fixes (fix Jaccard < 0.5). Groups are
 // connected components over pairwise conflicts, so three disagreeing
 // fixes for one issue form one group, not three. The group id is a
 // stable hash of the sorted member memory ids.
+//
+// Only groups relevant to the current ticket are returned: a group's
+// best member score must clear the relevance gate (absolute 0.5 and
+// 0.6x the search's top score, see GROUP_MIN_BEST_SCORE). A group
+// that fails the gate is omitted, not dismissed; it can surface on
+// another ticket where it is relevant.
 function findConflicts(matches) {
   const candidates = (matches || []).map((m) => ({
     memoryId: m.memoryId,
@@ -158,6 +203,7 @@ function findConflicts(matches) {
     out.push({
       id,
       memberIds,
+      bestScore: bestScoreOf(members),
       members: members.map((m) => ({
         memoryId: m.memoryId,
         title: m.title,
@@ -168,7 +214,11 @@ function findConflicts(matches) {
       })),
     });
   }
-  return out;
+  // Relevance gate: the top score is the best score of the whole
+  // search, including seeds and other non-members, so a group that
+  // trails an unrelated top match stays hidden on this ticket.
+  const topScore = bestScoreOf(matches || []);
+  return out.filter((g) => groupRelevant(g.members, topScore));
 }
 
 module.exports = {
@@ -176,6 +226,10 @@ module.exports = {
   PROBLEM_DICE_MIN,
   FIX_JACCARD_MAX,
   MIN_FIX_TOKENS,
+  GROUP_MIN_BEST_SCORE,
+  GROUP_MIN_TOP_FRACTION,
+  relevanceThreshold,
+  groupRelevant,
   stem,
   tokenize,
   issueTokens,

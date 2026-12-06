@@ -249,6 +249,88 @@ test('findConflicts: three disagreeing fixes form one group', () => {
   assert.deepEqual(groups[0].memberIds, ['mem-a', 'mem-b', 'mem-c']);
 });
 
+// --- Relevance gate -----------------------------------------------------------
+// Measured live 6 Dec 2026 (see docs/conflicts.md): the same two SSO
+// memories scored 0.84 / 0.43 on an SSO ticket (top 0.84) and 0.33 /
+// 0.32 on a Safari-checkout ticket (top seed 0.75). The gate uses the
+// group's BEST member score: on their own issue the two fixes score
+// very differently (0.84 vs 0.43), so a worst-score gate would hide a
+// real conflict.
+
+function scoredMatch(memoryId, tokens, fix, score) {
+  return {
+    memoryId,
+    title: 'Stored resolution',
+    score,
+    metadata: tokens ? { issueTokens: tokens } : {},
+    trace: { fix },
+    storedByAgent: null,
+    createdAt: '2026-12-06T00:00:00.000Z',
+  };
+}
+
+function seedMatch(memoryId, score) {
+  return {
+    memoryId,
+    title: 'Seed resolution',
+    score,
+    metadata: {},
+    trace: { fix: 'Seed fix.' },
+    storedByAgent: null,
+    createdAt: '2026-12-06T00:00:00.000Z',
+  };
+}
+
+test('relevance gate: the measured true positive shows, the false positive hides', () => {
+  const tokensA = conflicts.issueTokens(SSO_TITLE, SSO_DESC_A);
+  const tokensB = conflicts.issueTokens(SSO_TITLE, SSO_DESC_B);
+  // Live: on an SSO ticket the SSO memories scored 0.84 / 0.43, top 0.84.
+  const shown = conflicts.findConflicts([
+    scoredMatch('mem-b', tokensB, SSO_FIX_B, 0.84),
+    scoredMatch('mem-a', tokensA, SSO_FIX_A, 0.43),
+  ]);
+  assert.equal(shown.length, 1);
+  assert.equal(shown[0].bestScore, 0.84);
+  assert.deepEqual(shown[0].memberIds, ['mem-a', 'mem-b']);
+  // Live: on a Safari-checkout ticket the same memories scored 0.33 /
+  // 0.32 against a 0.75 top seed -> the panel must not appear.
+  const hidden = conflicts.findConflicts([
+    seedMatch('mem-seed', 0.75),
+    scoredMatch('mem-b', tokensB, SSO_FIX_B, 0.33),
+    scoredMatch('mem-a', tokensA, SSO_FIX_A, 0.32),
+  ]);
+  assert.deepEqual(hidden, []);
+});
+
+test('relevance gate: boundaries of the absolute and relative bars', () => {
+  const tokensA = conflicts.issueTokens(SSO_TITLE, SSO_DESC_A);
+  const tokensB = conflicts.issueTokens(SSO_TITLE, SSO_DESC_B);
+  const pair = (best, other) => [
+    scoredMatch('mem-b', tokensB, SSO_FIX_B, best),
+    scoredMatch('mem-a', tokensA, SSO_FIX_A, other),
+  ];
+  // Best exactly at the absolute floor, top 0.75: 0.50 >= max(0.50, 0.45) -> shown.
+  assert.equal(conflicts.findConflicts([seedMatch('mem-seed', 0.75), ...pair(0.5, 0.4)]).length, 1);
+  // Just below the floor -> hidden.
+  assert.deepEqual(conflicts.findConflicts([seedMatch('mem-seed', 0.75), ...pair(0.49, 0.4)]), []);
+  // Above the floor but below the relative bar (0.55 < 0.6 x 1.00) -> hidden.
+  assert.deepEqual(conflicts.findConflicts([seedMatch('mem-seed', 1.0), ...pair(0.55, 0.5)]), []);
+  // Exactly on the relative bar (0.60 >= 0.6 x 1.00) -> shown.
+  assert.equal(conflicts.findConflicts([seedMatch('mem-seed', 1.0), ...pair(0.6, 0.5)]).length, 1);
+  // The relative bar uses the search top, not the group best: a group
+  // that IS the top match clears the relative bar at the floor.
+  assert.equal(conflicts.findConflicts(pair(0.5, 0.45)).length, 1);
+});
+
+test('relevance gate: null scores count as no signal, so the group hides', () => {
+  const tokensA = conflicts.issueTokens(SSO_TITLE, SSO_DESC_A);
+  const tokensB = conflicts.issueTokens(SSO_TITLE, SSO_DESC_B);
+  assert.deepEqual(conflicts.findConflicts([
+    scoredMatch('mem-b', tokensB, SSO_FIX_B, null),
+    scoredMatch('mem-a', tokensA, SSO_FIX_A, null),
+  ]), []);
+});
+
 // --- Full mock flow -----------------------------------------------------------
 
 async function storeResolution(base, ticket, fix, diagnosis) {
@@ -328,6 +410,61 @@ test('conflict flow: Raka stores A, Maya stores B, third ticket picks B', async 
   // on this ticket's trace, and the group id is closed for this ticket.
   const research = await api(base, '/api/tickets/' + createdC.ticket.id + '/search', { method: 'POST', body: '{}' });
   assert.deepEqual(research.conflicts, [], 'decided groups stay closed on re-search');
+});
+
+test('relevance gate (mock flow): unrelated ticket hides the group, SSO ticket shows it', async (t) => {
+  const mock = await createMockMeko();
+  const base = await startServer(t, mock);
+
+  // Stage the disagreeing SSO pair, Raka fix A and Maya fix B.
+  const createdA = await api(base, '/api/tickets', {
+    method: 'POST',
+    body: JSON.stringify({ title: SSO_TITLE, agentId: 'raka', customer: 'Acme Corp', channel: 'chat', description: SSO_DESC_A }),
+  });
+  const resolvedA = await storeResolution(base, createdA.ticket, SSO_FIX_A, 'The identity provider posted the SAML response to the old callback URL.');
+  const memoryA = resolvedA.ticket.resolution.memoryId;
+  const createdB = await api(base, '/api/tickets', {
+    method: 'POST',
+    body: JSON.stringify({ title: SSO_TITLE, agentId: 'maya', customer: 'Beta Ltd', channel: 'email', description: SSO_DESC_B }),
+  });
+  const resolvedB = await storeResolution(base, createdB.ticket, SSO_FIX_B, 'The callback mismatch cannot be fixed from our side quickly, so SSO is paused.');
+  const memoryB = resolvedB.ticket.resolution.memoryId;
+
+  // Stage an unrelated Safari resolution so the unrelated ticket has
+  // a strong top match, like the live seed-01.
+  const safariTitle = 'Checkout button does nothing on Safari';
+  const safariDesc = 'Customers on Safari click the checkout button and nothing happens. No error shown. Works fine in Chrome and Firefox.';
+  const createdS = await api(base, '/api/tickets', {
+    method: 'POST',
+    body: JSON.stringify({ title: safariTitle, agentId: 'raka', customer: 'Shop S', channel: 'chat', description: safariDesc }),
+  });
+  await storeResolution(base, createdS.ticket, 'Set SameSite=None; Secure on the session cookie and re-test checkout on Safari.', 'The session cookie was dropped on Safari.');
+
+  // An unrelated Safari ticket: both SSO memories are in the top 5,
+  // yet no conflict panel appears, because the gate (not absence) hid it.
+  const createdU = await api(base, '/api/tickets', {
+    method: 'POST',
+    body: JSON.stringify({ title: safariTitle, agentId: 'maya', customer: 'Shop U', channel: 'email', description: safariDesc }),
+  });
+  const searchU = await api(base, '/api/tickets/' + createdU.ticket.id + '/search', { method: 'POST', body: '{}' });
+  const ssoInMatches = searchU.matches.filter((m) => m.memoryId === memoryA || m.memoryId === memoryB);
+  assert.equal(ssoInMatches.length, 2, 'both SSO memories must be in the matches for the gate to be the reason the panel hides');
+  assert.ok(ssoInMatches.every((m) => m.score < conflicts.GROUP_MIN_BEST_SCORE),
+    'SSO memories score below the gate on the unrelated ticket, got ' + JSON.stringify(ssoInMatches.map((m) => m.score)));
+  assert.ok(searchU.matches[0].score >= 0.6, 'the unrelated ticket has a strong top match, got ' + searchU.matches[0].score);
+  assert.deepEqual(searchU.conflicts, [], 'unrelated ticket must not show a conflict panel');
+  assert.ok(!searchU.ticket.trace.find((s) => s.step === 'memory-search').detail.includes('conflict'),
+    'the trace must not mention a conflict on the unrelated ticket');
+
+  // The SSO ticket still surfaces the group.
+  const createdC = await api(base, '/api/tickets', {
+    method: 'POST',
+    body: JSON.stringify({ title: SSO_TITLE, agentId: 'maya', customer: 'Gamma Inc', channel: 'chat', description: SSO_DESC_A }),
+  });
+  const searchC = await api(base, '/api/tickets/' + createdC.ticket.id + '/search', { method: 'POST', body: '{}' });
+  assert.equal(searchC.conflicts.length, 1, 'SSO ticket must show one conflict group');
+  assert.deepEqual(searchC.conflicts[0].memberIds, [memoryA, memoryB].sort());
+  assert.ok(searchC.conflicts[0].bestScore >= conflicts.GROUP_MIN_BEST_SCORE);
 });
 
 test('dismiss flow: dismissed groups stay dismissed on re-search', async (t) => {

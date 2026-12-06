@@ -7,7 +7,11 @@
 #   conflict group with both memories, picking B writes a
 #   conflict-resolved step and drafts B's fix.
 # Also regresses the old flow (seed ticket -> 5 matches, seed-01 top
-# ~0.75, trace 3 steps) and /api/agents.
+# ~0.75, trace 3 steps) and /api/agents, and proves the relevance gate:
+# an unrelated ticket searched while both disagreeing SSO memories are
+# still in the datapack shows NO conflict panel (the false-positive
+# fix, 6 Dec 2026), with both SSO memories verified present in its
+# matches so the gate, not their absence, is what hid the panel.
 # Cleans up after itself: deletes both resolution memories it created
 # (verified gone by a re-list) and leaves the datapack as it found it.
 # The seeded demo memories stay. The third ticket is left open in the
@@ -156,6 +160,38 @@ echo "draft uses fix B (Disable SAML SSO)."
 [ "$(printf '%s' "$RESOLVED" | jq -r '.ticket.appliedMemoryId')" = "$MEMORY_B" ] || fail "appliedMemoryId is not memory B."
 [ "$(printf '%s' "$RESOLVED" | jq -r '.conflicts | length')" = "0" ] || fail "conflict group did not close after resolving it."
 echo "conflict group closed on this ticket."
+
+# Step 4b (relevance gate, the key false-positive assertion): an
+# unrelated Safari-checkout ticket searched while BOTH SSO memories
+# are still in the datapack must show NO conflict panel. Both SSO
+# memories must be present in its matches, so the gate (not their
+# absence) is what hid the panel.
+UNRELATED_TICKET="$(api_json POST /api/tickets "$(jq -n \
+  '{title: "Checkout button does nothing on Safari", agentId: "raka", customer: "Gate Check", channel: "email", description: "Customers on Safari click the checkout button and nothing happens. No error shown. Works fine in Chrome and Firefox."}')")"
+UNRELATED_ID="$(printf '%s' "$UNRELATED_TICKET" | jq -r '.ticket.id')"
+UNRELATED_SEARCH=""
+for try in 1 2 3 4 5 6; do
+  UNRELATED_SEARCH="$(api_json POST "/api/tickets/$UNRELATED_ID/search" '{}')"
+  if printf '%s' "$UNRELATED_SEARCH" | jq -e --arg a "$MEMORY_A" --arg b "$MEMORY_B" '[.matches[].memoryId] | contains([$a, $b])' >/dev/null; then
+    break
+  fi
+  echo "unrelated search try $try: SSO memories not both in matches yet, retrying..."
+  sleep 10
+done
+printf '%s' "$UNRELATED_SEARCH" | jq -e --arg a "$MEMORY_A" --arg b "$MEMORY_B" '[.matches[].memoryId] | contains([$a, $b])' >/dev/null \
+  || fail "Unrelated ticket's matches do not contain both SSO memories after 6 tries; cannot prove the gate hid the panel."
+UNRELATED_TOP="$(printf '%s' "$UNRELATED_SEARCH" | jq -r '.matches[0].score // 0')"
+UNRELATED_TOP_TITLE="$(printf '%s' "$UNRELATED_SEARCH" | jq -r '.matches[0].title // empty')"
+UNRELATED_SSO="$(printf '%s' "$UNRELATED_SEARCH" | jq -r --arg a "$MEMORY_A" --arg b "$MEMORY_B" '[.matches[] | select(.memoryId == $a or .memoryId == $b) | .score] | join(",")')"
+UNRELATED_CONFLICTS="$(printf '%s' "$UNRELATED_SEARCH" | jq -r '.conflicts | length')"
+echo "unrelated ticket: top='$UNRELATED_TOP_TITLE' score=$UNRELATED_TOP, SSO memories score=$UNRELATED_SSO, conflicts=$UNRELATED_CONFLICTS"
+case "$UNRELATED_TOP_TITLE" in *Checkout*button*) ;; *) fail "unrelated ticket top match is not the Safari checkout seed." ;; esac
+awk -v s="$UNRELATED_TOP" 'BEGIN { exit !(s >= 0.70 && s <= 0.85) }' \
+  || fail "unrelated ticket top score $UNRELATED_TOP is outside 0.70-0.85."
+[ "$UNRELATED_CONFLICTS" = "0" ] || fail "relevance gate: unrelated ticket shows $UNRELATED_CONFLICTS conflict group(s) while both SSO memories are in the datapack."
+printf '%s' "$UNRELATED_SEARCH" | jq -e '.ticket.trace[] | select(.step == "memory-search") | .detail | test("conflict") | not' >/dev/null \
+  || fail "unrelated ticket trace mentions a conflict."
+echo "relevance gate: unrelated ticket shows NO conflict panel (SSO memories present in matches at $UNRELATED_SSO, top seed $UNRELATED_TOP)."
 
 # Step 5: both agents are listed by the API.
 AGENTS="$(api_json GET /api/agents)"
