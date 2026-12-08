@@ -7,6 +7,7 @@ const $ = (id) => document.getElementById(id);
 const state = {
   view: 'queue',
   tickets: [],
+  ticketsFailed: false,
   selectedId: null,
   selectedTicket: null,
   memories: [],
@@ -162,8 +163,10 @@ async function loadTickets() {
   try {
     const data = await api('/api/tickets?agent=' + encodeURIComponent(state.currentAgent));
     state.tickets = data.tickets || [];
+    state.ticketsFailed = false;
     renderTicketList();
   } catch (err) {
+    state.ticketsFailed = true;
     list.innerHTML = '<li class="list-error">Could not load the queue. ' + escapeHtml(err.message) + ' ' + escapeHtml(err.recovery || '') + ' <button class="retry-link" type="button" data-action="reload-tickets">Try again</button></li>';
   }
 }
@@ -856,6 +859,7 @@ function switchView(view) {
   document.querySelectorAll('.view').forEach((section) => {
     section.hidden = section.id !== 'view-' + view;
   });
+  if (view === 'queue' && state.ticketsFailed) loadTickets();
   if (view === 'dashboard') loadMetrics();
   if (view === 'memories') loadMemories();
 }
