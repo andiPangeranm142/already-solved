@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>already-solved — Solve it once. Never solve it twice.</title>
+<title>already-solved - Solve it once. Never solve it twice.</title>
 <meta name="description" content="A memory-first agentic support desk. Every resolved ticket becomes shared team memory with its full decision trace, so the next matching ticket closes from memory.">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -20,7 +20,7 @@
     </a>
     <p class="tagline">Solve it once. Never solve it twice.</p>
     <div class="topbar-right">
-      <span class="memory-count" id="memoryCount" title="Memories in Meko, including Meko's auto-extracted notes">— memories</span>
+      <span class="memory-count" id="memoryCount" title="Memories in Meko, including Meko's auto-extracted notes">- memories</span>
       <span class="health-dot" id="healthDot" title="Memory status">Checking memory…</span>
     </div>
   </div>
@@ -125,7 +125,7 @@
 
           <section class="trace" aria-labelledby="traceHeading">
             <div class="section-head">
-              <h3 id="traceHeading">Decision trace — show your work</h3>
+              <h3 id="traceHeading">Decision trace: show your work</h3>
               <button class="btn btn-secondary btn-small" id="conversationBtn" type="button">Conversation log</button>
             </div>
             <ol class="spine" id="traceSpine"></ol>
@@ -142,17 +142,17 @@
       <h2>Memory health</h2>
       <p class="dashboard-intro">Every number below is computed from this desk’s own session log. Nothing here is typed in by hand.</p>
       <div class="hero-number" id="heroNumber">
-        <p class="hero-value" id="reuseRateValue">—</p>
+        <p class="hero-value" id="reuseRateValue">-</p>
         <p class="hero-label">of tickets solved from memory</p>
         <p class="hero-detail" id="reuseRateDetail"></p>
       </div>
       <div class="metric-rows">
-        <div class="metric-row"><span class="metric-name">Tickets resolved from memory</span><span class="metric-value" id="metricMemoryResolved">—</span></div>
-        <div class="metric-row"><span class="metric-name">Tickets resolved in total</span><span class="metric-value" id="metricTotalResolved">—</span></div>
-        <div class="metric-row"><span class="metric-name">Minutes saved</span><span class="metric-value" id="metricMinutesSaved">—</span></div>
-        <div class="metric-row"><span class="metric-name">Average handle time</span><span class="metric-value" id="metricAvgHandle">—</span></div>
-        <div class="metric-row"><span class="metric-name">Memories in Meko (including Meko's auto notes)</span><span class="metric-value" id="metricMemories">—</span></div>
-        <div class="metric-row"><span class="metric-name">Promoted to shared knowledge</span><span class="metric-value" id="metricPromoted">—</span></div>
+        <div class="metric-row"><span class="metric-name">Tickets resolved from memory</span><span class="metric-value" id="metricMemoryResolved">-</span></div>
+        <div class="metric-row"><span class="metric-name">Tickets resolved in total</span><span class="metric-value" id="metricTotalResolved">-</span></div>
+        <div class="metric-row"><span class="metric-name">Minutes saved</span><span class="metric-value" id="metricMinutesSaved">-</span></div>
+        <div class="metric-row"><span class="metric-name">Average handle time</span><span class="metric-value" id="metricAvgHandle">-</span></div>
+        <div class="metric-row"><span class="metric-name">Memories in Meko (including Meko's auto notes)</span><span class="metric-value" id="metricMemories">-</span></div>
+        <div class="metric-row"><span class="metric-name">Promoted to shared knowledge</span><span class="metric-value" id="metricPromoted">-</span></div>
       </div>
       <p class="dashboard-note" id="dashboardNote"></p>
       <p class="dashboard-error" id="dashboardError" hidden></p>

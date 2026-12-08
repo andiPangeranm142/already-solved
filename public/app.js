@@ -1,4 +1,4 @@
-// already-solved frontend — vanilla JS, no framework.
+// already-solved frontend: vanilla JS, no framework.
 // Every button does something; every Meko failure names the problem and
 // the recovery action. Demo memories are labelled "Demo data".
 'use strict';
@@ -180,7 +180,7 @@ function renderTicketList() {
       '<span class="ticket-row-title">' + escapeHtml(t.title) + '</span>' +
       '<span class="ticket-row-meta">' + escapeHtml(t.customer) + ' · ' + escapeHtml(t.channel) + ' · ' + escapeHtml(timeAgo(t.createdAt)) + '</span>' +
       '<span class="ticket-row-status ' + (t.status === 'resolved' ? 'resolved' : 'open') + '">' + (t.status === 'resolved' ? 'Resolved' : 'Open') + (t.resolution && t.resolution.fromMemory ? ' · from memory' : '') + '</span>' +
-      (failed ? '<span class="ticket-row-failed">Memory search needs a retry — open the ticket and press Search memory.</span>' : '') +
+      (failed ? '<span class="ticket-row-failed">Memory search needs a retry. Open the ticket and press Search memory.</span>' : '') +
       '</button></li>';
   }).join('');
 }
@@ -568,7 +568,7 @@ function renderConversationLog(messages, waiting) {
   } else if (waiting) {
     body += '<p class="spine-empty" id="conversationWaiting">Waiting for Meko to write the turn… Meko writes conversation turns in the background, so a turn can take about 30 seconds to show up here. This log checks again every 5 seconds for up to 45 seconds.</p>';
   } else {
-    body += '<p class="spine-empty">No messages in this ticket’s Meko conversation yet. Messages appear when a reply is sent — Meko writes them in the background, so a turn can take about 30 seconds to show up here. Press Refresh to check again.</p>';
+    body += '<p class="spine-empty">No messages in this ticket’s Meko conversation yet. Messages appear when a reply is sent. Meko writes them in the background, so a turn can take about 30 seconds to show up here. Press Refresh to check again.</p>';
   }
   log.innerHTML = body;
 }
@@ -657,9 +657,9 @@ async function loadMetrics() {
     state.metrics = data;
     renderMetrics(data);
     const total = data.memories ? data.memories.totalMemories : null;
-    $('memoryCount').textContent = total === null ? '— memories' : total + (total === 1 ? ' memory' : ' memories');
+    $('memoryCount').textContent = total === null ? '- memories' : total + (total === 1 ? ' memory' : ' memories');
   } catch (err) {
-    $('reuseRateValue').textContent = '—';
+    $('reuseRateValue').textContent = '-';
     $('reuseRateDetail').textContent = '';
     $('dashboardError').hidden = false;
     $('dashboardError').textContent = 'Numbers could not be computed: ' + err.message + ' ' + (err.recovery || '');
@@ -679,7 +679,7 @@ function renderMetrics(data) {
   $('metricMemoryResolved').textContent = String(data.memoryResolved);
   $('metricTotalResolved').textContent = String(data.totalResolved);
   $('metricMinutesSaved').textContent = String(data.minutesSaved);
-  $('metricAvgHandle').textContent = data.avgHandleMinutes === null ? '—' : data.avgHandleMinutes + ' min';
+  $('metricAvgHandle').textContent = data.avgHandleMinutes === null ? '-' : data.avgHandleMinutes + ' min';
   if (data.memories) {
     $('metricMemories').textContent = String(data.memories.totalMemories);
     $('metricPromoted').textContent = String(data.memories.promotedMemories);
@@ -689,8 +689,8 @@ function renderMetrics(data) {
     $('dashboardError').hidden = false;
     $('dashboardError').textContent = 'Memory counts could not be read: ' + data.mekoError.message + ' ' + (data.mekoError.recovery || '');
   } else {
-    $('metricMemories').textContent = '—';
-    $('metricPromoted').textContent = '—';
+    $('metricMemories').textContent = '-';
+    $('metricPromoted').textContent = '-';
   }
 }
 
@@ -746,7 +746,7 @@ function openMemoryDialog(memoryId) {
     (memory && memory.promoted ? ' · <span class="demo-badge">Promoted</span>' : '');
   const fields = [['Symptoms', trace.symptoms], ['Diagnosis', trace.diagnosis], ['Fix applied', trace.fix], ['Verification', trace.verification], ['Outcome', trace.outcome]];
   $('memoryTraceFields').innerHTML = fields.map(([label, value]) =>
-    '<dt>' + escapeHtml(label) + '</dt><dd>' + escapeHtml(value || '—') + '</dd>').join('');
+    '<dt>' + escapeHtml(label) + '</dt><dd>' + escapeHtml(value || '-') + '</dd>').join('');
   $('memoryEditText').value = text;
   $('memoryEditError').hidden = true;
   $('memoryEditNote').textContent = '';

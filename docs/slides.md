@@ -6,7 +6,7 @@
 - Event: ContextCon 2027 Final Demo Day, live online. A video never replaces this presentation.
 - Repo: https://github.com/andiPangeranm142/already-solved
 - Submit deadline: 17 Jan 2027, 23:59 PT, which is 18 Jan 2027, 14:59 WIB. Judging: 18 to 24 Jan 2027. Winners: Feb 2027, no official date published yet.
-- Source for this deck: `docs/pitch.md`. One idea per slide, same order, same numbers, same wording where it matters. Demo numbers are read live from the screen in both: neither the pitch nor this deck scripts the Beat 2 scores or the Beat 4 minutes saved — both list the observed range instead (live-read rule, 29 Nov 2026).
+- Source for this deck: `docs/pitch.md`. One idea per slide, same order, same numbers, same wording where it matters. Demo numbers are read live from the screen in both: neither the pitch nor this deck scripts the Beat 2 scores or the Beat 4 minutes saved. Both list the observed range instead (live-read rule, 29 Nov 2026).
 - Format: plain-text outline, not a rendered slide file. Each slide is specified precisely enough to build in any tool. Do not generate images for this deck.
 
 ## How to use this deck
@@ -14,7 +14,7 @@
 - Each slide has a takeaway headline as its title, never a bare label. Content is at most 5 short lines. Live means less text on screen.
 - Each slide has a visual description and speaker notes. Speaker notes are what Andi says, in plain spoken English, 2 to 4 sentences per slide, except Slide 5, which is the live demo cue card and has 2 short sentences per beat.
 - Slide 5 is a cue card only. It is not shown as a slide while the demo runs. While the demo runs, the screen shows the live app, not the deck. Slides 1 to 4 run before the demo, Slides 6 to 12 run after it.
-- Say the baseline caveat in the same breath as the minutes-saved number on Slide 5. Read the demo numbers from the screen — Beat 2 scores and Beat 4 minutes saved are never quoted from memory. Say that the demo data is labelled "Demo data" before the first demo beat.
+- Say the baseline caveat in the same breath as the minutes-saved number on Slide 5. Read the demo numbers from the screen. Beat 2 scores and Beat 4 minutes saved are never quoted from memory. Say that the demo data is labelled "Demo data" before the first demo beat.
 - Every number in this deck comes from the source docs listed at the end, or from a linked source. Missing numbers are bracketed placeholders and are listed in Appendix A4. Estimates are labelled "Estimate:" with the arithmetic shown.
 - Language: all content in English. No Indonesian anywhere in this deck.
 
@@ -31,7 +31,7 @@
 - Total spoken words: 522, about 3 min 29 sec at 150 words per minute, plus Q and A. Counted by script from the quoted speaker notes in this file, demo honesty notes and stage directions excluded. The pitch is 511 words, about 3 min 24 sec, so this deck is 11 words, about 4 sec, longer in spoken words.
 - Per-slide spoken time, from word count at 150 words per minute, except Slide 5: Slide 1: about 8 sec. Slide 2: about 21 sec. Slide 3: about 9 sec. Slide 4: about 9 sec. Slide 5: about 100 sec on stage, live demo, 4 beats. Slide 6: about 20 sec. Slide 7: about 12 sec. Slide 8: about 9 sec. Slide 9: about 12 sec. Slide 10: about 12 sec. Slide 11: about 16 sec. Slide 12: about 8 sec.
 - Stage time is longer than spoken time by the demo clicks and pauses: the demo beats carry 182 spoken words, about 73 sec of speech, inside a 100 sec stage section, so stage time before Q and A is about 3 min 59 sec. That is the same accounting as the pitch, whose 100 sec demo section also holds clicks and pauses beyond its spoken words.
-- If time runs short, cut the spoken words on Slides 9 and 10 first, never cut a demo beat. The demo is the proof. The slides after it are the record of what the demo showed.
+- If time runs short, cut the spoken words on Slides 9 and 10 first, never cut a demo beat: the demo is the proof, and the slides after it record what it showed.
 
 ---
 
@@ -85,7 +85,7 @@
   - Queue: left-rail ledger, newest first, status, title, customer, age.
   - Ticket detail: memory match with relevance, plus the decision-trace spine.
   - Dashboard: one hero number, reuse rate, with minutes saved beside it.
-  - Live demo, hosted: https://already-solved.netlify.app — two agents, one shared Meko memory.
+  - Live demo, hosted: https://already-solved.netlify.app, two agents, one shared Meko memory.
 - Visual: five screenshots captured from the live app on 6 Dec 2026, in the paper-ledger style, in reading order. Do not invent screenshots. The files are docs/screenshots/fig-queue.png, fig-conflict.png, fig-ticket.png, fig-dashboard.png, fig-trace.png. Re-check each one against the live app before Demo Day:
   - Figure 1, queue view: the left-rail ledger with ticket rows, newest first, the two-agent switcher (Raka working as billing/checkout/accounts, Maya as technical/sync/integrations), the open ticket "Checkout button does nothing on Safari", customer Northwind Retail, channel email, and the top-bar health dot "Memory connected".
   - Figure 2, conflict panel: the "Two stored fixes disagree" panel with the two stored fixes side by side (Maya: "Disable SAML SSO for now…", Raka: "The SAML assertion consumer URL…"), their relevance scores, a "Use this fix" button under each, and the "Not a conflict" dismiss button.
@@ -101,17 +101,17 @@
 - Time: about 100 sec, live demo, 4 beats. Status: cue card only. Do not project this slide during the demo. The screen shows the live app. Keep this slide in presenter view only.
 - Content (cue card, for the presenter, not for the audience):
   - Beat 1, queue, about 15 sec: new ticket, "Checkout button does nothing on Safari", Northwind Retail, email.
-  - Beat 2, search, about 25 sec: 5 matches, top match seed-01 — read both scores from the screen (expected about 0.74 and about 0.33 on a clean datapack; never quote them from memory).
+  - Beat 2, search, about 25 sec: 5 matches, top match seed-01. Read both scores from the screen (expected about 0.74 and about 0.33 on a clean datapack; never quote them from memory).
   - Beat 3, trace and apply, about 25 sec: read the trace, click "Apply this fix", edit one line, send.
   - Beat 4, resolve and store, about 25 sec: mark resolved and store, dashboard 0 to 1 resolved, 100% reuse, read minutes saved from the screen, then a second identical ticket finds the stored memory.
   - Before Beat 1, say the demo data is labelled "Demo data" in the UI and in Meko. Before the demo, open the hosted demo at https://already-solved.netlify.app; the 12 seeded demo memories are already in Meko. Check the queue loads. Do not open a terminal on stage. Do not show a login screen, a loading spinner, or code.
 - Visual: none on the audience screen. The audience sees the live app only. In presenter view, this slide is a plain paper card with the 4 beats and the numbers to hit, in large Inter, so Andi can read it at a glance. No screenshot on this slide.
 - Speaker notes (spoken during the live demo, 2 sentences per beat):
   - Beat 1: "Here is the queue. A new ticket just arrived: 'Checkout button does nothing on Safari', from Northwind Retail."
-  - Beat 2: "I open the ticket, and the desk searches Meko shared memory. It finds 5 matches. The top match is seed-01, the Safari checkout fix. That gap is the point: this was not an answer from a help article, it was a resolution the team itself stored." Read both scores aloud from the screen between the two sentences — top score first, then the next best. Never quote them from memory.
+  - Beat 2: "I open the ticket, and the desk searches Meko shared memory. It finds 5 matches. The top match is seed-01, the Safari checkout fix. That gap is the point: this was not an answer from a help article, it was a resolution the team itself stored." Read both scores aloud from the screen between the two sentences: top score first, then the next best. Never quote them from memory.
   - Beat 3: "Here is the decision trace. Safari blocks third-party cookies by default, which breaks the payment iframe session, and the fix sets SameSite=None; Secure on the session cookie, plus a Safari fallback redirect. I click Apply this fix. The desk drafts the reply from the trace. I edit one line for this customer, then I send it."
   - Beat 4: "I mark it resolved and store it back into Meko, with its full trace. The next agent will find this fix too. The dashboard moves from 0 to 1 resolved, reuse rate 100 percent. That is the 7-minute baseline minus this run's handle time. Now watch the loop close. I open a second identical ticket. It finds the memory we just stored." Read the minutes saved aloud from the screen between "100 percent" and the baseline sentence. Never quote 7 from memory.
-  - Demo honesty notes, for the presenter only, not spoken unless asked: live-read rule, 29 Nov 2026 — the Beat 2 scores and the Beat 4 minutes saved are read from the screen, never quoted from memory. Expected range on a clean datapack: seed-01 about 0.74 (observed 0.73–0.75), next best about 0.33 (observed 0.32–0.35), 5 matches; exact figures if asked are seed-01 0.7365 and next best 0.3255 (Phase 9 live re-verification), seed-01 0.7470 in the `npm test` live happy path. Minutes saved depends on handle time: 7 in the live end-to-end run (0 min handle), 6.8 in the Playwright run (0.2 min), 5.3 in the video run (1.7 min). The formula is per spec and disclosed in the README: baseline 7 minutes, per-ticket savings clamped at zero, computed from the session log, never hardcoded. If the conversation log is opened, say first: "Meko writes conversation turns in the background, so a turn can take about 30 seconds to show up here." In the Playwright QA run the turn appeared 7.9 seconds after opening the log. In earlier runs it took about 25 to 35 seconds. The log polls every 5 seconds for up to 45 seconds, and a Refresh button re-reads it. Do not wait on stage in silence. Move on to Beat 4 and come back to the log only if it has landed. Do not open the Memories list unless a judge asks. If asked, the list shows the 12 seeded resolutions plus the new one. One promoted probe memory from adapter testing is hidden from that list by design and never appears in search results.
+  - Demo honesty notes, for the presenter only, not spoken unless asked: live-read rule, 29 Nov 2026: the Beat 2 scores and the Beat 4 minutes saved are read from the screen, never quoted from memory. Expected range on a clean datapack: seed-01 about 0.74 (observed 0.73-0.75), next best about 0.33 (observed 0.32-0.35), 5 matches; exact figures if asked are seed-01 0.7365 and next best 0.3255 (Phase 9 live re-verification), seed-01 0.7470 in the `npm test` live happy path. Minutes saved depends on handle time: 7 in the live end-to-end run (0 min handle), 6.8 in the Playwright run (0.2 min), 5.3 in the video run (1.7 min). The formula is per spec and disclosed in the README: baseline 7 minutes, per-ticket savings clamped at zero, computed from the session log, never hardcoded. If the conversation log is opened, say first: "Meko writes conversation turns in the background, so a turn can take about 30 seconds to show up here." In the Playwright QA run the turn appeared 7.9 seconds after opening the log. In earlier runs it took about 25 to 35 seconds. The log polls every 5 seconds for up to 45 seconds, and a Refresh button re-reads it. Do not wait on stage in silence. Move on to Beat 4 and come back to the log only if it has landed. Do not open the Memories list unless a judge asks. If asked, the list shows the 12 seeded resolutions plus the new one. One promoted probe memory from adapter testing is hidden from that list by design and never appears in search results.
 
 ## Slide 6 - Market
 
@@ -166,7 +166,7 @@
   - Sierra and Decagon: funded, enterprise, from about $50,000 a year and up. That price gap is our opening.
   - Gap: no rival in the 7-rival matrix publishes decision-trace memory or a show-your-work audit view.
   - Top threat: Zendesk owns the ticket data, and bought Forethought in Mar 2026, so it can add trace memory fastest.
-- Visual: paper slide. A small feature table, 4 rows, 3 columns: feature, already-solved, rivals. Rows: trace memory, Yes vs No or Unknown; show-your-work audit view, Yes vs No or Unknown; shared memory across agents, Yes vs Partial or Unknown; self-serve under $30 per seat, Yes vs No, except Freshdesk and Help Scout. Where a rival feature is unverified, the cell reads "Unknown". Unknown is better than a guess. The threat line sits below the table in ink soft.
+- Visual: paper slide. A small feature table, 4 rows, 3 columns: feature, already-solved, rivals. Rows: trace memory, Yes vs No or Unknown; show-your-work audit view, Yes vs No or Unknown; shared memory across agents, Yes vs Partial or Unknown; self-serve under $30 per seat, Yes vs No, except Freshdesk and Help Scout. Where a rival feature is unverified, the cell reads "Unknown", which beats a guess. The threat line sits below the table in ink soft.
 - Speaker notes: "Zendesk and Intercom resolve tickets, and Sierra and Decagon prove the category is funded. No rival publishes decision-trace memory. Zendesk is the threat to watch, because it owns the ticket data."
 
 ## Slide 10 - Go-to-market
@@ -192,7 +192,7 @@
   - Grand prize, $4,000: for Impact, 25%, and Technical execution, 20%.
   - Best use of shared memory, $1,000: for Use of Meko, 30%, and Innovation, 15%.
   - Total prizes in the contest are $10,000 in cash. Presentation is 10%.
-  - Roadmap is triggers, not missing features: email ingestion when a real team connects an inbox; live chat when the desk serves a public-facing site; voice when an enterprise pilot asks for it; billing at the first paying customer; multi-workspace at the second team onboarded.
+  - Roadmap, by trigger: email ingestion when a real team connects an inbox; live chat when the desk serves a public-facing site; voice when an enterprise pilot asks for it; billing at the first paying customer; multi-workspace at the second team onboarded.
 - Visual: paper slide. Two ledger rows, one per award, each with the amount in large Inter and the criteria it answers beside it, with the published weights. A thin line rule, then the roadmap triggers as one short ledger list, each item with its trigger in ink soft. No use-of-funds chart, no next-round slide, no raise amount. There is no raise in this deck.
 - Speaker notes: "We ask for two things: the Grand prize, 4,000 dollars, for Impact and Technical execution, and the Best use of shared memory award, 1,000 dollars, for Use of Meko and Innovation. That is the award this product is built for."
 
@@ -205,7 +205,7 @@
   - Solve it once. Never solve it twice.
   - https://github.com/andiPangeranm142/already-solved
   - Try it on your own support inbox. Free tier, one command, your own datapack.
-- Visual: clean paper slide, #FBF7EF background. Tagline in large Calistoga, ink, centred left. Repo URL below it in Inter, terracotta #C2410C. The two-ticket mark beside the tagline. No new information on this slide, no stats, no contact form, no QR code.
+- Visual: clean paper slide, #FBF7EF background. Tagline in large Calistoga, ink, centred left. Repo URL below it in Inter, terracotta #C2410C. The two-ticket mark beside the tagline. Nothing new here: no stats, no contact form, no QR code.
 - Speaker notes: "Try it on your own support inbox. Free tier, one command, your own datapack. Solve it once. Never solve it twice."
 
 ---
@@ -234,7 +234,7 @@ Appendix slides are not counted in the 12. Show them only if a judge asks. Do no
         Server --> Meko
         Server --> Store
     ```
-- Speaker notes: "Meko holds every memory, conversation, and trace. The backend is a thin adapter that speaks MCP directly over HTTPS with fetch, no SDK. Remove Meko and there is no product."
+- Speaker notes: "Meko holds every memory, conversation, and trace. The backend is a thin adapter that speaks MCP directly over HTTPS with fetch, no SDK, and without Meko there is no product."
 
 ### Appendix A2 - API table
 
@@ -275,7 +275,7 @@ Appendix slides are not counted in the 12. Show them only if a judge asks. Do no
   - Meko writes its own auto notes too: they carry no fix, so they stay out of the past-fix list, but they count in the dashboard total, labelled "Memories in Meko (including Meko's auto notes)".
   - Out of scope by design: no email ingestion, no live chat widget, no voice, no multi-channel, no SSO or roles beyond Meko datapack roles, no billing, no multiple workspaces, no model choice.
   - No real customer data: the 12 seeded resolutions are invented demo cases, labelled "Demo data".
-- Visual: a plain paper ledger list, one line per limit, ink soft, no red warning boxes, no hiding. The point is that the limits are on the slide, not in a footnote.
+- Visual: a plain paper ledger list, one line per limit, ink soft, no red warning boxes, no hiding. The limits sit on the slide itself, in plain sight.
 - Speaker notes: "These limits are in the README. The two that matter on stage are the late conversation turns and the one-way promote. Both are handled in the product, and both are disclosed."
 
 ### Appendix A4 - Numbers to find
@@ -314,7 +314,7 @@ Appendix slides are not counted in the 12. Show them only if a judge asks. Do no
 - Repeat contacts within 7 days, 8.7% human-resolved, 11.3% AI-resolved: Zendesk CX Trends 2026, via doitify.com. Cross-industry, not SaaS-only. Source in pitch.md and market-check.md.
 - Median handle time, about 7 minutes: DXA/CMP 2026, via doitify.com. Cross-industry. Source in pitch.md and market-check.md. This is also the 7-minute baseline in the minutes-saved formula.
 - Top-quartile first-contact resolution, 74%: MetricNet 2025, via employee-monitoring.net. Named in pitch.md NOTE only, not on a slide. Do not present it as our result.
-- Demo search (live-read on stage; read both scores from the screen, never quote them from memory): expected range on a clean datapack seed-01 about 0.74 (observed 0.73–0.75), next best about 0.33 (observed 0.32–0.35), 5 matches. Exact live figures: seed-01 0.7365, next best 0.3255, in the Phase 9 live re-verification; seed-01 0.7470 in the `npm test` live happy path. Source: docs/qa-report.md.
+- Demo search (live-read on stage; read both scores from the screen, never quote them from memory): expected range on a clean datapack seed-01 about 0.74 (observed 0.73-0.75), next best about 0.33 (observed 0.32-0.35), 5 matches. Exact live figures: seed-01 0.7365, next best 0.3255, in the Phase 9 live re-verification; seed-01 0.7470 in the `npm test` live happy path. Source: docs/qa-report.md.
 - Demo dashboard (live-read on stage; read minutes saved from the screen, never quote 7 from memory): 0 to 1 resolved, reuse rate 100%; minutes saved was 7 in the live end-to-end run (0 min handle), 6.8 in the Playwright run (0.2 min), 5.3 in the video run (1.7 min). Formula: max(0, 7 minus handle minutes) per memory-resolved ticket, computed from the session log. Source: docs/qa-report.md and README.md.
 - Conversation turn latency: 7.9 seconds in the Playwright QA run, about 25 to 35 seconds in earlier runs, about 30 seconds as the stated wait. Log polls every 5 seconds for up to 45 seconds. Source: docs/qa-report.md, F1.
 - Tests: `npm test` 44 pass, 0 fail, 1 skip, including a live happy path against real Meko. Playwright 22/22 pass: 18 desktop at 1280px, 3 mobile at 390px, 1 console-error check. Console errors: 0. ScrollWidth 390 on queue, ticket, and dashboard. Source: docs/qa-report.md.

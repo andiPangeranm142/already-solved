@@ -1,4 +1,4 @@
-// Demo seed data — already-solved
+// Demo seed data: already-solved
 // Twelve realistic past resolutions. They are stored in Meko as memories by
 // scripts/seed-meko.js and are labelled "Demo data" both in the UI and in
 // the Meko metadata (demo: true, seedTicket: "seed-01" ... "seed-12"), so
@@ -29,7 +29,7 @@ const SEED_TICKETS = [
     description: 'Invoices for EU customers show 0% tax even though the customer has a valid VAT number on file. The totals are wrong.',
     symptoms: 'EU invoices render 0% VAT. Customer VAT numbers are on file and valid. Domestic invoices are correct.',
     diagnosis: 'The invoice template reads the tax rate from the billing address country, but EU customers with a stored VAT number are routed through the reverse-charge path, which the template renders as 0% instead of showing the reverse-charge note.',
-    fix: 'Updated the invoice template: reverse-charge invoices now show "Reverse charge — VAT accounted for by the customer" and the net total, instead of a 0% tax line.',
+    fix: 'Updated the invoice template: reverse-charge invoices now show "Reverse charge: VAT accounted for by the customer" and the net total, instead of a 0% tax line.',
     verification: 'Regenerated three affected invoices; all show the reverse-charge note and correct totals. Finance confirmed the ledger entries match.',
     outcome: 'Resolved. Three invoices reissued.',
   },

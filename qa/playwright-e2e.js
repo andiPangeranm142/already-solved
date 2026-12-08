@@ -10,10 +10,16 @@
 //
 // VM networking quirk: the egress proxy is IPv6-only + MITM, and Chromium
 // cannot use it directly. This script runs a localhost TCP forwarder on
-// 127.0.0.1:3129 that pipes to the proxy's IPv6 address:3128 (resolved at
-// runtime from https_proxy), and launches Chromium through it with
-// ignoreHTTPSErrors. The app itself runs on localhost; the proxy only
+// 127.0.0.1:<forwarder port> that pipes to the proxy's IPv6 address:3128
+// (resolved at runtime from https_proxy), and launches Chromium through it
+// with ignoreHTTPSErrors. The app itself runs on localhost; the proxy only
 // matters for Google Fonts, which must load or fall back gracefully.
+// The proxy can be very slow (a fonts request took ~17s on 8 Dec 2026),
+// so the initial page loads allow 90s; every check after that waits on
+// its own selector instead of the network.
+// Forwarder port: QA_FORWARDER_PORT, default 3129. If that port is already
+// in use by a forwarder from another session, this script reuses it instead
+// of failing with EADDRINUSE (and never closes a forwarder it did not start).
 //
 // Usage: MEKO_API_KEY=<key> npm run qa
 // Exits non-zero on any failure. Never prints the API key.
@@ -68,19 +74,42 @@ async function startProxyForwarder() {
     console.log('Could not resolve proxy host ' + host + ': ' + err.message + '; running without a proxy.');
     return null;
   }
-  const server = net.createServer((clientSocket) => {
-    const upstream = net.connect({ host: target.address, port });
-    clientSocket.on('error', () => upstream.destroy());
-    upstream.on('error', () => clientSocket.destroy());
-    clientSocket.pipe(upstream);
-    upstream.pipe(clientSocket);
-  });
-  await new Promise((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(3129, '127.0.0.1', resolve);
-  });
-  console.log('Proxy forwarder: 127.0.0.1:3129 -> [' + target.address + ']:' + port);
-  return server;
+  const basePort = Number(process.env.QA_FORWARDER_PORT || 3129);
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const listenPort = basePort + attempt;
+    const server = net.createServer((clientSocket) => {
+      const upstream = net.connect({ host: target.address, port });
+      clientSocket.on('error', () => upstream.destroy());
+      upstream.on('error', () => clientSocket.destroy());
+      clientSocket.pipe(upstream);
+      upstream.pipe(clientSocket);
+    });
+    const started = await new Promise((resolve) => {
+      server.once('error', (err) => resolve({ ok: false, err }));
+      server.listen(listenPort, '127.0.0.1', () => resolve({ ok: true }));
+    });
+    if (started.ok) {
+      console.log('Proxy forwarder: 127.0.0.1:' + listenPort + ' -> [' + target.address + ']:' + port);
+      return { server, port: listenPort, close() { server.close(); } };
+    }
+    server.close();
+    if (started.err && started.err.code === 'EADDRINUSE') {
+      // Something already listens here: if it answers TCP, treat it as a
+      // forwarder from another session and reuse it (never close it).
+      const alive = await new Promise((resolve) => {
+        const probe = net.connect({ host: '127.0.0.1', port: listenPort });
+        probe.once('connect', () => { probe.destroy(); resolve(true); });
+        probe.once('error', () => resolve(false));
+      });
+      if (alive) {
+        console.log('Reusing existing proxy forwarder on 127.0.0.1:' + listenPort + ' (started by another session).');
+        return { server: null, port: listenPort, reused: true, close() { /* not ours; leave it running */ } };
+      }
+      continue; // Port taken by a dead listener; try the next one.
+    }
+    throw started.err;
+  }
+  throw new Error('Could not start a proxy forwarder: ports ' + basePort + '-' + (basePort + 9) + ' all unavailable.');
 }
 
 function findSystemChrome() {
@@ -127,7 +156,7 @@ async function main() {
     const launchOpts = {
       // Bypass the proxy for localhost: the app under test runs there,
       // and the egress proxy cannot reach it.
-      proxy: forwarder ? { server: 'http://127.0.0.1:3129', bypass: 'localhost,127.0.0.1' } : undefined,
+      proxy: forwarder ? { server: 'http://127.0.0.1:' + forwarder.port, bypass: 'localhost,127.0.0.1' } : undefined,
       args: ['--no-sandbox'],
     };
     try {
@@ -144,7 +173,7 @@ async function main() {
     const page = await context.newPage();
     page.on('console', (msg) => { if (msg.type() === 'error') consoleErrors.push('desktop: ' + msg.text()); });
     page.on('pageerror', (err) => { consoleErrors.push('desktop pageerror: ' + err.message); });
-    await page.goto(BASE, { waitUntil: 'domcontentloaded' });
+    await page.goto(BASE, { waitUntil: 'domcontentloaded', timeout: 90000 });
     await page.waitForSelector('#ticketList', { timeout: 15000 });
     check('desktop: page loads, queue visible', true);
 
@@ -265,7 +294,7 @@ async function main() {
     const mPage = await mContext.newPage();
     mPage.on('console', (msg) => { if (msg.type() === 'error') consoleErrors.push('mobile: ' + msg.text()); });
     mPage.on('pageerror', (err) => { consoleErrors.push('mobile pageerror: ' + err.message); });
-    await mPage.goto(BASE, { waitUntil: 'domcontentloaded' });
+    await mPage.goto(BASE, { waitUntil: 'domcontentloaded', timeout: 90000 });
     await mPage.waitForSelector('#ticketList', { timeout: 15000 });
     const scrollWidthQueue = await mPage.evaluate(() => document.documentElement.scrollWidth);
     check('mobile 390px: scrollWidth equals 390 on the queue', scrollWidthQueue === 390, 'scrollWidth=' + scrollWidthQueue);

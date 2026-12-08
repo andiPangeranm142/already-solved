@@ -10,10 +10,10 @@
 ## How to use this file
 
 - Lines marked SAY are spoken, word for word, in order. They total 511 words.
-- Two beats are live-read, not memorised numbers: in Beat 2 the two relevance scores, and in Beat 4 the minutes saved, are read aloud from the screen at the CUE. Never quote those numbers from memory — a live run can differ from any rehearsal run. The spoken number itself is not counted in the SAY word total below; allow about 2 seconds for reading it.
+- Two beats are live-read, not memorised numbers: in Beat 2 the two relevance scores, and in Beat 4 the minutes saved, are read aloud from the screen at the CUE. Never quote those numbers from memory. A live run can differ from any rehearsal run. The spoken number itself is not counted in the SAY word total below; allow about 2 seconds for reading it.
 - Lines marked CUE are not spoken. They tell the presenter where to click, where to pause, and what to point at.
 - Lines marked NOTE are facts for questions after the pitch. Do not read them aloud unless a judge asks.
-- The demo is shown live, then explained. Never explain first and show second.
+- Show the demo live first, then explain it.
 - The demo data is 12 seeded past resolutions, labelled "Demo data" in the UI and in Meko. Say so on stage.
 
 ## 1. Problem
@@ -56,11 +56,11 @@ CUE: The team solved this a month ago. The question, left hanging for the room, 
 
 SAY: "I open the ticket, and the desk searches Meko shared memory. It finds 5 matches. The top match is seed-01, the Safari checkout fix."
 
-CUE: Click Search, or show the search results already on screen. Point at the relevance score next to seed-01. Read it aloud, slowly, then read the next-best score. Read what is on screen — do not quote a number from memory. Do not round the top score to "a perfect match". It is a strong match, not a certain one.
+CUE: Click Search, or show the search results already on screen. Point at the relevance score next to seed-01. Read it aloud, slowly, then read the next-best score. Read what is on screen. Do not quote a number from memory. Do not round the top score to "a perfect match". Read the score as it stands: a strong match.
 
 SAY: "That gap is the point: this was not an answer from a help article, it was a resolution the team itself stored."
 
-NOTE: Live-read rule, 29 Nov 2026: the two scores are read from the screen, never quoted from memory — a live run can differ from any rehearsal run, and an orphan memory once outranked seed-01 (see rehearsal.md §1). Expected range on a clean datapack, from every run so far: top score about 0.74 (observed 0.73–0.75) and next best about 0.33 (observed 0.32–0.35), with 5 matches. Exact figures for questions: Phase 9 live re-verification seed-01 0.7365, next best 0.3255; `npm test` live happy path seed-01 0.7470.
+NOTE: Live-read rule, 29 Nov 2026: the two scores are read from the screen, never quoted from memory. A live run can differ from any rehearsal run, and an orphan memory once outranked seed-01 (see rehearsal.md §1). Expected range on a clean datapack, from every run so far: top score about 0.74 (observed 0.73-0.75) and next best about 0.33 (observed 0.32-0.35), with 5 matches. Exact figures for questions: Phase 9 live re-verification seed-01 0.7365, next best 0.3255; `npm test` live happy path seed-01 0.7470.
 
 ### Beat 3 - Read the trace, apply the fix, adapt the draft (ticket detail, about 25 sec)
 
@@ -70,7 +70,7 @@ CUE: Scroll the trace spine, top to bottom. Point at the diagnosis step: Safari 
 
 SAY: "I click Apply this fix. The desk drafts the reply from the trace. I edit one line for this customer, then I send it."
 
-CUE: Click "Apply this fix". Show the draft filled with the stored fix. Edit one visible line. Click Send. Do not claim the draft needed no edit. The edit is the point: the agent adapts the fix, the memory does not replace the agent.
+CUE: Click "Apply this fix". Show the draft filled with the stored fix. Edit one visible line. Click Send. Show the edit: the agent adapts the fix, and the memory does not replace the agent.
 
 CUE: If you open the conversation log, say this first: "Meko writes conversation turns in the background, so a turn can take about 30 seconds to show up here." In the Playwright QA run the turn appeared 7.9 seconds after opening the log. In earlier runs it took about 25 to 35 seconds. The log polls every 5 seconds for up to 45 seconds, and a Refresh button re-reads it. Do not wait on stage in silence. Move on to Beat 4 and come back to the log only if it has landed.
 
@@ -82,13 +82,13 @@ CUE: Click "Mark resolved and store". Then open the dashboard. Point at each num
 
 SAY: "The dashboard moves from 0 to 1 resolved, reuse rate 100 percent."
 
-CUE: Point at minutes saved. Read the number on screen aloud, slowly. Read what is on screen — do not quote 7 from memory. A fast run shows close to 7; a slower run, like the video's 1.7-minute handle, shows less.
+CUE: Point at minutes saved. Read the number on screen aloud, slowly. Read what is on screen. Do not quote 7 from memory. A fast run shows close to 7; a slower run, like the video's 1.7-minute handle, shows less.
 
 SAY: "That is the 7-minute baseline minus this run's handle time."
 
 CUE: Say the baseline sentence in the same breath as the number you just read. In real use, the number comes from real handle times in the session log.
 
-NOTE: Live-read rule, 29 Nov 2026: minutes saved is read from the dashboard, never quoted from memory — it depends on this run's handle time. This honesty matters. In the live end-to-end run the resolve took 0 minutes of handle time and showed 7 minutes saved. In the Playwright run it took 0.2 minutes and showed 6.8 minutes saved. In the video run it took 1.7 minutes and showed 5.3 minutes saved. The formula is per spec and disclosed in the README: baseline 7 minutes, per-ticket savings clamped at zero, computed from the session log, never hardcoded.
+NOTE: Live-read rule, 29 Nov 2026: minutes saved is read from the dashboard, never quoted from memory, because it depends on this run's handle time. In the live end-to-end run the resolve took 0 minutes of handle time and showed 7 minutes saved. In the Playwright run it took 0.2 minutes and showed 6.8 minutes saved. In the video run it took 1.7 minutes and showed 5.3 minutes saved. The formula is per spec and disclosed in the README: baseline 7 minutes, per-ticket savings clamped at zero, computed from the session log, never hardcoded.
 
 SAY: "Now watch the loop close. I open a second identical ticket. It finds the memory we just stored."
 
@@ -122,9 +122,9 @@ NOTE: No rival in the 7-rival matrix publishes decision-trace memory or a show-y
 
 ## 5. Why now
 
-SAY: "Meko is new, from 2026, and a Meko-native memory-first desk is genuinely unbuilt. Incumbents answer from help-center articles. We store the resolved ticket, with its trace, and replay it."
+SAY: "Meko is new, from 2026, and a Meko-native memory-first desk is still unbuilt. Incumbents answer from help-center articles. We store the resolved ticket, with its trace, and replay it."
 
-CUE: Keep this section short. The demo already proved the "now". Do not repeat it.
+CUE: Keep this section short. The demo already proved the timing.
 
 NOTE: The head start is about 6 to 12 months before an incumbent ships the same idea as a feature. That is our estimate.
 
@@ -140,14 +140,14 @@ SAY: "Try it on your own support inbox. Free tier, one command, your own datapac
 
 CUE: Stop. Do not add a closing slide after the tagline. Take questions.
 
-NOTE: The roadmap items are triggers, not missing features. The Won't list triggers, from MVP.md: email ingestion when a real team connects an inbox; live chat widget when the desk serves a public-facing site; voice channel when an enterprise pilot asks for it; billing and subscriptions at the first paying customer; multi-workspace support at the second team onboarded. None of them is needed to prove the idea or to score on any judging criterion.
+NOTE: Each roadmap item waits for its own trigger, listed in the Won't list in MVP.md: email ingestion when a real team connects an inbox; live chat widget when the desk serves a public-facing site; voice channel when an enterprise pilot asks for it; billing and subscriptions at the first paying customer; multi-workspace support at the second team onboarded. None of them is needed to prove the idea or to score on any judging criterion.
 
 NOTE: Total prizes are 10,000 dollars in cash: Grand 4,000, Runner-up 2,500, Second runner-up 1,500, Best use of shared memory 1,000, People's Choice 1,000. Submit deadline is 17 Jan 2027, 23:59 PT, which is 18 Jan 2027, 14:59 WIB. Judging is 18 to 24 Jan 2027. Winners are announced in Feb 2027; no official date is published yet.
 
 ## 7. Objection handling - short answers, for questions
 
 - Why you and not Zendesk or Intercom? They answer from docs and ticket history. They do not keep the reasoning that solved the ticket, and they do not show it per ticket. We store the trace and replay it. Zendesk Copilot costs 50 dollars per agent per month extra; our Desk tier is 19 dollars per agent per month.
-- What breaks first? Two honest limits, both disclosed in the README. First, Meko free-tier limits — and note these are one-time allowances for the life of the account, not monthly: 10 datapacks, 100 MB of knowledge base storage, 1,000 conversation turns, 10,000 memory adds, 1,000 memory searches, 1,000 knowledge base searches, 10 million Workbench tokens. Standard is 25 dollars per month, and its limits reset each calendar month: 50 datapacks, 5 GB storage, 10,000 conversation turns, 30,000 memory adds, 5,000 memory searches, 5,000 knowledge base searches, 50 million Workbench tokens. Second, conversation-write latency: Meko writes turns in the background, about 30 seconds, so the conversation log polls for up to 45 seconds and has a Refresh button.
+- What breaks first? Two honest limits, both disclosed in the README. First, Meko free-tier limits. Note these are one-time allowances for the life of the account, not monthly: 10 datapacks, 100 MB of knowledge base storage, 1,000 conversation turns, 10,000 memory adds, 1,000 memory searches, 1,000 knowledge base searches, 10 million Workbench tokens. Standard is 25 dollars per month, and its limits reset each calendar month: 50 datapacks, 5 GB storage, 10,000 conversation turns, 30,000 memory adds, 5,000 memory searches, 5,000 knowledge base searches, 50 million Workbench tokens. Second, conversation-write latency: Meko writes turns in the background, about 30 seconds, so the conversation log polls for up to 45 seconds and has a Refresh button.
 - How does it scale? One datapack per team, so each team's memory is separate by design. The backend is a thin adapter: one module talks to Meko, so a Meko change is a config change, not a rewrite. There is no model dependency in the product, and Meko is open source under Apache 2.0, so self-hosted Meko is a fallback.
 - How do you make money? Three tiers, anchored to sourced prices. Free is 0 dollars: 1 agent, 1 datapack, 100 stored memories. Desk is 19 dollars per agent per month, billed annually (23 dollars monthly): up to 10 agents, unlimited memories. Team is 45 dollars per agent per month, billed annually (54 dollars monthly): 11 to 50 agents, audit export and admin controls. No per-resolution fee: charging per resolution would tax the value memory creates.
 - What if Zendesk copies the trace? It can, and that is the top threat. Our defense is to ship first, win the Meko-native story, and stay cheap enough that a Zendesk customer keeps us as a sidecar beside its helpdesk instead of waiting for the bundle.

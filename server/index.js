@@ -1,4 +1,4 @@
-// already-solved — memory-first agentic support desk
+// already-solved: memory-first agentic support desk
 // Thin Node server, no framework. Holds the Meko API key server-side and
 // exposes REST endpoints to the static frontend. The frontend never sees
 // the key. Run: MEKO_API_KEY=<key> npm start
@@ -39,10 +39,10 @@ const meko = createMekoClient({
   endpoint: process.env.MEKO_ENDPOINT || undefined,
   datapackId: process.env.MEKO_DATAPACK_ID || null,
 });
-// The ticket store is created LAZILY, on first use inside a request —
+// The ticket store is created LAZILY, on first use inside a request:
 // never at require time. On Netlify the Blobs context only exists after
 // the adapter connects the event's context (siteID + token, no edge
-// URL — see netlify/functions/api.js) for the current invocation;
+// URL - see netlify/functions/api.js) for the current invocation;
 // creating the store at require time runs before any invocation and
 // always falls back to the per-instance file store (the 6 Dec 2026
 // wiring bug: /api/health reported ticketStore "file" in production
@@ -100,7 +100,7 @@ function buildDraftReply(ticket, trace) {
   lines.push('Hi ' + ticket.customer + ',');
   lines.push('');
   if (ticket.appliedMemoryId) {
-    lines.push('Good news — we have seen this one before, and the fix is on file. Here is what worked last time:');
+    lines.push('We have seen this one before, and the fix is on file. Here is what worked last time:');
   } else {
     lines.push('Here is the fix for this issue:');
   }
@@ -113,7 +113,7 @@ function buildDraftReply(ticket, trace) {
   lines.push('');
   lines.push('Let us know if this clears it up. If the problem looks different on your side, reply with what you see and we will dig in.');
   lines.push('');
-  lines.push('— The support team');
+  lines.push('- The support team');
   return lines.join('\n');
 }
 
@@ -814,7 +814,7 @@ const server = http.createServer(handleRequest);
 if (require.main === module) {
   server.listen(PORT, () => {
     console.log('already-solved listening on http://localhost:' + PORT);
-    console.log('Meko key configured: ' + (MEKO_CONFIGURED ? 'yes' : 'NO — set MEKO_API_KEY'));
+    console.log('Meko key configured: ' + (MEKO_CONFIGURED ? 'yes' : 'NO - set MEKO_API_KEY'));
     console.log('Data directory: ' + DATA_DIR);
   });
 }
