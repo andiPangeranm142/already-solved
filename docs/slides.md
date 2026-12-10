@@ -133,13 +133,13 @@
 
 - Time: about 12 sec. Status: shown.
 - Content:
-  - Proven: `npm test` 62 pass, 1 skip, including a live happy path against real Meko.
+  - Proven: `npm test` 72 pass, 1 skip, including a live happy path against real Meko.
   - Proven: Playwright 22/22 pass, desktop 1280px and mobile 390px, 0 console errors.
   - Proven: live Meko happy path, seed-01 ~0.74, second ticket finds the stored memory.
   - Proven: 12 seeded demo resolutions, labelled "Demo data", repo public.
   - Not yet proven: no real-team pilot yet. [Measured handle-time fall on a real team] and [first-contact resolution change on a real team] are still to find.
 - Visual: paper slide. A plain ledger list, two columns in words, not cards: left column headed "Proven" in good green #15803D, right column headed "Not yet proven" in ink soft #57534E. Each proven line carries a small terracotta tick. No fake customer logos, no fake growth chart, no testimonial. The bracketed placeholders are shown in full, in ink, so the gap is visible.
-- Speaker notes: "Proven: tests 62 pass with 1 skip, Playwright 22 of 22, zero console errors, live against real Meko. Not yet proven: no real team, so no measured handle-time fall yet."
+- Speaker notes: "Proven: tests 72 pass with 1 skip, Playwright 22 of 22, zero console errors, live against real Meko. Not yet proven: no real team, so no measured handle-time fall yet."
 
 ## Slide 8 - Business model
 
@@ -317,7 +317,7 @@ Appendix slides are not counted in the 12. Show them only if a judge asks. Do no
 - Demo search (live-read on stage; read both scores from the screen, never quote them from memory): expected range on a clean datapack seed-01 about 0.74 (observed 0.73-0.75), next best about 0.33 (observed 0.32-0.35), 5 matches. Exact live figures: seed-01 0.7365, next best 0.3255, in the Phase 9 live re-verification; seed-01 0.7470 in the `npm test` live happy path. Source: docs/qa-report.md.
 - Demo dashboard (live-read on stage; read minutes saved from the screen, never quote 7 from memory): 0 to 1 resolved, reuse rate 100%; minutes saved was 7 in the live end-to-end run (0 min handle), 6.8 in the Playwright run (0.2 min), 5.3 in the video run (1.7 min). Formula: max(0, 7 minus handle minutes) per memory-resolved ticket, computed from the session log. Source: docs/qa-report.md and README.md.
 - Conversation turn latency: 7.9 seconds in the Playwright QA run, about 25 to 35 seconds in earlier runs, about 30 seconds as the stated wait. Log polls every 5 seconds for up to 45 seconds. Source: docs/qa-report.md, F1.
-- Tests: `npm test` 62 pass, 0 fail, 1 skip, including a live happy path against real Meko. Playwright 22/22 pass: 18 desktop at 1280px, 3 mobile at 390px, 1 console-error check. Console errors: 0. ScrollWidth 390 on queue, ticket, and dashboard. Source: docs/qa-report.md.
+- Tests: `npm test` 72 pass, 0 fail, 1 skip, including a live happy path against real Meko. Playwright 22/22 pass: 18 desktop at 1280px, 3 mobile at 390px, 1 console-error check. Console errors: 0. ScrollWidth 390 on queue, ticket, and dashboard. Source: docs/qa-report.md.
 - Meko: MCP v3.2.4, 57 tools, verified by the live spike on 29 Nov 2026. Free tier: 10 datapacks, 100 MB knowledge base storage, 1,000 conversation turns, 10 million Workbench tokens, Standard $25 per month after that. Source: HACKATHON.md and https://docs.mekodata.ai/use-meko/datapacks/
 - Market: TAM $15.6B in 2026 to $38.3B by 2036, 9.4% CAGR: Future Market Insights, via OpenPR, 19 Nov 2026. Source: market-check.md.
 - SAM $2.34B: Estimate, $15.6B x 15%. The 15% share is our assumption, not a sourced figure. Source: market-check.md and pitch.md.

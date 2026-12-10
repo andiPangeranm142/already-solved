@@ -191,7 +191,7 @@
     <div class="col">
       <p><span class="pill green">Proven</span></p>
       <ul>
-        <li><span class="check">&#10003;</span> <code>npm test</code> <b>62 pass, 1 skip</b>, incl. a live happy path against real Meko</li>
+        <li><span class="check">&#10003;</span> <code>npm test</code> <b>72 pass, 1 skip</b>, incl. a live happy path against real Meko</li>
         <li><span class="check">&#10003;</span> Playwright <b>22/22 pass</b>, desktop 1280px and mobile 390px, 0 console errors</li>
         <li><span class="check">&#10003;</span> Live Meko happy path, seed-01 ~0.74; second ticket finds the stored memory</li>
         <li><span class="check">&#10003;</span> 12 seeded demo resolutions, labelled &ldquo;Demo data&rdquo;; repo public</li>
@@ -429,7 +429,7 @@
     <li><b>How does it scale?</b> One datapack per team, so each team&rsquo;s memory is separate by design. The backend is a thin adapter: one module talks to Meko. No model dependency; Meko is open source under Apache 2.0, so self-hosted Meko is a fallback.</li>
     <li><b>How do you make money?</b> Three tiers, anchored to sourced prices. Free $0, Desk $19 / agent / mo, Team $45 / agent / mo. No per-resolution fee: charging per resolution would tax the value memory creates.</li>
     <li><b>What if Zendesk copies the trace?</b> It can, and that is the top threat. Our defense: ship first, win the Meko-native story, and stay cheap enough that a Zendesk customer keeps us as a sidecar beside its helpdesk.</li>
-    <li><b>Is the demo real?</b> Yes. The 12 seeded resolutions are labelled demo data, the search runs live against real Meko, metrics are computed from the session log, and QA records <code>npm test</code> 62 pass (1 skip) and Playwright 22/22.</li>
+    <li><b>Is the demo real?</b> Yes. The 12 seeded resolutions are labelled demo data, the search runs live against real Meko, metrics are computed from the session log, and QA records <code>npm test</code> 72 pass (1 skip) and Playwright 22/22.</li>
   </ul>
   <div class="foot"><span class="brand">already-solved</span><span>Appendix A5 &middot; 17 / 17</span></div>
 </section>
