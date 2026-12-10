@@ -222,7 +222,6 @@ function renderTicketDetail() {
   $('sendReplyBtn').disabled = t.status === 'resolved';
   $('saveDraftBtn').disabled = t.status === 'resolved';
   $('resolveBtn').disabled = t.status === 'resolved';
-  $('promoteBtn').hidden = !(t.status === 'resolved' && t.resolution && t.resolution.memoryId && !t.promoted);
   if (t.status === 'resolved' && t.promoted) {
     $('resolveNote').textContent = 'Promoted to shared knowledge.';
     $('resolveNote').className = 'field-note ok';
@@ -386,11 +385,14 @@ function renderTrace(t) {
       : s.step === 'resolution-stored' || s.step === 'memory-promoted' ? 'stored'
       : s.step === 'conversation-failed' ? 'failed' : '';
     const label = TRACE_LABELS[s.step] || s.step;
-    return '<li class="' + cls + '" style="--spine-i:' + i + '">' +
+    return '<li class="' + cls + '">' +
       '<p class="spine-step">' + escapeHtml(label) + ' <span class="spine-time">' + escapeHtml(formatTime(s.at)) + '</span></p>' +
       '<p class="spine-detail">' + escapeHtml(s.detail) + (s.mekoId ? ' <code>' + escapeHtml(s.mekoId) + '</code>' : '') + '</p>' +
       '</li>';
   }).join('');
+  // Stagger the spine animation through CSSOM, not an inline style
+  // attribute, so the Content-Security-Policy needs no 'unsafe-inline'.
+  [...spine.children].forEach((li, i) => li.style.setProperty('--spine-i', i));
 }
 
 // --- Ticket actions ---------------------------------------------------------
@@ -510,24 +512,6 @@ async function resolveTicket() {
     $('resolveNote').textContent = err.message + ' ' + (err.recovery || '');
     $('resolveNote').className = 'field-note err';
     clearBusy('resolve', btn, 'Could not store. Try again.', false);
-  }
-}
-
-async function promoteTicket() {
-  const t = state.selectedTicket;
-  if (!t) return;
-  const btn = $('promoteBtn');
-  if (setBusy('promote', btn, 'Promoting…')) return;
-  try {
-    const data = await api('/api/tickets/' + encodeURIComponent(t.id) + '/promote', { method: 'POST', body: '{}' });
-    state.selectedTicket = data.ticket;
-    renderTicketDetail();
-    showToast('Memory promoted to shared knowledge.');
-    clearBusy('promote', btn, 'Promoted', true);
-  } catch (err) {
-    $('resolveNote').textContent = err.message + ' ' + (err.recovery || '');
-    $('resolveNote').className = 'field-note err';
-    clearBusy('promote', btn, 'Could not promote. Try again.', false);
   }
 }
 
@@ -892,7 +876,6 @@ $('searchBtn').addEventListener('click', runSearch);
 $('saveDraftBtn').addEventListener('click', saveDraft);
 $('sendReplyBtn').addEventListener('click', sendReply);
 $('resolveBtn').addEventListener('click', resolveTicket);
-$('promoteBtn').addEventListener('click', promoteTicket);
 $('conversationBtn').addEventListener('click', toggleConversationLog);
 $('seedBtn').addEventListener('click', seedDemo);
 $('refreshMemoriesBtn').addEventListener('click', () => loadMemories(true));

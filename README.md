@@ -126,13 +126,21 @@ Meko is the memory layer: every memory, conversation, and trace lives in the dat
 | POST | `/api/tickets/:id/draft` | Save an edited draft reply |
 | POST | `/api/tickets/:id/send-reply` | `conversation_add_message`, logs the turn plus reasoning |
 | POST | `/api/tickets/:id/resolve` | `memory_add` with the full trace; updates the session log |
-| POST | `/api/tickets/:id/promote` | `memory_promote` to shared knowledge |
+| POST | `/api/tickets/:id/promote` | `memory_promote` to shared knowledge (operator-only: send the operator token as the `x-operator-token` header; without it the endpoint answers 403) |
 | GET | `/api/tickets/:id/conversation` | `conversation_get` with messages |
 | GET | `/api/conversations` | `conversation_list` |
 | GET | `/api/memories` | `memory_get_all`, regular plus promoted, resolutions only (`?refresh=1` bypasses the 60s cache) |
 | PATCH | `/api/memories/:id` | `memory_update` (correction, recorded on the trace) |
 | GET | `/api/metrics` | Reuse rate plus minutes saved, computed from the session log |
 | POST | `/api/seed-demo` | Idempotent seed of the 12 demo resolutions |
+
+Promote is operator-only. The public demo has no Promote button, and the endpoint stays closed unless the server has an operator token configured (`OPERATOR_TOKEN` or `MEKO_OPERATOR_TOKEN` in the environment; never commit a real value). An operator promotes a resolved ticket with:
+
+```
+curl -X POST https://already-solved.netlify.app/api/tickets/<ticket-id>/promote -H "x-operator-token: $OPERATOR_TOKEN" -d '{}'
+```
+
+Requests are also rate limited per IP (30 POSTs/min overall; 10/min for `GET /api/memories?refresh=1` and `POST /api/seed-demo`; plain GETs are unthrottled). Over the limit the API answers 429 with a `Retry-After` header. Input fields are capped server-side (title 200, description 5,000, fix/diagnosis/verification 5,000, draft 10,000 characters); oversized fields are rejected with a 400. The 12 seed memories are read-only: PATCH on one answers 403.
 
 ## Demo data
 

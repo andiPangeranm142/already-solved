@@ -45,3 +45,22 @@
   from = "/api"
   to = "/.netlify/functions/api"
   status = 200
+
+# Security headers for every response. The app loads nothing from
+# outside its own origin: fonts are self-hosted in public/fonts, and
+# the trace animation sets its stagger through CSSOM rather than an
+# inline style attribute, so style-src needs no 'unsafe-inline'. API
+# JSON also gets Cache-Control: no-store from sendJson in
+# server/index.js; the rule below is the second layer so the CDN
+# cannot serve a cached copy either.
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Content-Security-Policy = "default-src 'self'; font-src 'self'; style-src 'self'; img-src 'self' data:; frame-ancestors 'none'"
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+
+[[headers]]
+  for = "/api/*"
+  [headers.values]
+    Cache-Control = "no-store"

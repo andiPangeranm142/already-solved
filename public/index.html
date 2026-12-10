@@ -6,9 +6,6 @@
 <title>already-solved - Solve it once. Never solve it twice.</title>
 <meta name="description" content="A memory-first agentic support desk. Every resolved ticket becomes shared team memory with its full decision trace, so the next matching ticket closes from memory.">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Calistoga&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
@@ -118,7 +115,6 @@
             </div>
             <div class="btn-row">
               <button class="btn btn-primary" id="resolveBtn" type="button">Mark resolved and store</button>
-              <button class="btn btn-secondary" id="promoteBtn" type="button" hidden>Promote to shared knowledge</button>
             </div>
             <p class="field-note" id="resolveNote"></p>
           </section>
@@ -166,7 +162,7 @@
         <h2>Stored memories</h2>
         <button class="btn btn-secondary btn-small" id="refreshMemoriesBtn" type="button">Refresh</button>
       </div>
-      <p class="section-note">Every resolution this team has stored in Meko, with its trace. Demo entries are labelled. Open one to read the full trace, correct it, or promote it to shared knowledge.</p>
+      <p class="section-note">Every resolution this team has stored in Meko, with its trace. Demo entries are labelled. Open one to read the full trace or correct it.</p>
       <div id="memoriesList"></div>
     </div>
   </section>

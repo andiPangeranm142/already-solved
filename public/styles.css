@@ -1,5 +1,37 @@
 /* already-solved — light paper ledger
-   Tokens from docs/design-system.md. Mobile-first: 390px first. */
+   Tokens from docs/design-system.md. Mobile-first: 390px first.
+   Fonts are self-hosted (Calistoga + Inter, SIL Open Font License,
+   latin subset) so the demo loads nothing from outside its own origin:
+   the Google Fonts stylesheet used to time out through slow networks
+   and fail the QA console-error check. */
+@font-face {
+  font-family: 'Calistoga';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url(/fonts/calistoga-400.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url(/fonts/inter-var.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url(/fonts/inter-var.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url(/fonts/inter-var.woff2) format('woff2');
+}
 :root {
   --paper: #FBF7EF;
   --surface: #FFFFFF;

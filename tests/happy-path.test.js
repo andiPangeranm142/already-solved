@@ -170,6 +170,7 @@ test('happy path against mock Meko: intake to stored resolution', async (t) => {
   process.env.MEKO_API_KEY = 'test-key';
   process.env.MEKO_ENDPOINT = 'http://127.0.0.1:' + mock.port + '/mcp';
   process.env.DATA_DIR = dataDir;
+  process.env.OPERATOR_TOKEN = 'test-operator-token';
   const { server } = require('../server/index.js');
   await new Promise((resolve) => server.listen(0, resolve));
   const base = 'http://127.0.0.1:' + server.address().port;
@@ -250,8 +251,9 @@ test('happy path against mock Meko: intake to stored resolution', async (t) => {
   const memories = await api(base, '/api/memories');
   assert.ok(memories.memories.some((m) => m.id === resolved.ticket.resolution.memoryId));
 
-  // Should: promote moves it to shared knowledge.
-  const promoted = await api(base, '/api/tickets/' + ticket.id + '/promote', { method: 'POST', body: '{}' });
+  // Should: promote moves it to shared knowledge. Promote is
+  // operator-only, so the call carries the operator token header.
+  const promoted = await api(base, '/api/tickets/' + ticket.id + '/promote', { method: 'POST', body: '{}', headers: { 'Content-Type': 'application/json', 'x-operator-token': 'test-operator-token' } });
   assert.equal(promoted.ticket.promoted, true);
   const afterPromote = await api(base, '/api/memories');
   assert.ok(afterPromote.memories.some((m) => m.id === resolved.ticket.resolution.memoryId && m.promoted === true));

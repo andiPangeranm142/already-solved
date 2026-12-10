@@ -14,6 +14,7 @@ const { createTicketStore } = require('./lib/ticket-store');
 const { AGENTS, getAgent, resolveAgentId, isValidAgentId, storedByFromMetadata } = require('./lib/agents');
 const { issueTokens, issueFingerprint, findConflicts } = require('./lib/conflicts');
 const { computeMetrics, handleMinutesBetween, minutesSavedForTicket, BASELINE_HANDLE_MINUTES } = require('./lib/metrics');
+const { checkRateLimit, getHeader } = require('./lib/rate-limit');
 const { SEED_TICKETS, buildMemoryText } = require('./lib/seed-data');
 
 // --- Config -----------------------------------------------------------------
@@ -132,9 +133,11 @@ function storedByForMatch(match, ticketAgentId) {
   };
 }
 
-function sendJson(res, status, body) {
+function sendJson(res, status, body, extraHeaders) {
   const payload = JSON.stringify(body);
-  res.writeHead(status, { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) });
+  // API responses are never cached: a shared cache must never serve one
+  // visitor's ticket data to another.
+  res.writeHead(status, { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload), 'Cache-Control': 'no-store', ...(extraHeaders || {}) });
   res.end(payload);
 }
 
@@ -163,6 +166,11 @@ function readBody(req) {
     let data = '';
     req.on('data', (chunk) => {
       data += chunk;
+      // NOTE: no req.destroy() here on purpose. Destroying the request
+      // tears down the socket before the 413 above is written (the
+      // rejection is delivered asynchronously), so the client sees a
+      // dropped connection instead of the 413. The buffer only keeps
+      // growing while this one client finishes sending.
       if (data.length > 1024 * 1024) reject(httpError(413, 'TOO_LARGE', 'Request body is too large.', 'Send a shorter description.'));
     });
     req.on('end', () => {
@@ -178,6 +186,31 @@ function requireFields(body, fields) {
     if (typeof body[field] !== 'string' || !body[field].trim()) {
       throw httpError(400, 'MISSING_FIELD', 'Add a ' + field + ' before continuing.', 'Fill in the ' + field + ' field and try again.');
     }
+  }
+}
+
+// Server-side length caps: oversized fields are rejected, never stored.
+// The frontend also limits its inputs, but the server is the check that
+// counts.
+const FIELD_LIMITS = { title: 200, description: 5000, fix: 5000, diagnosis: 5000, verification: 5000, draft: 10000 };
+function checkLength(value, field) {
+  const max = FIELD_LIMITS[field];
+  if (typeof value === 'string' && value.length > max) {
+    throw httpError(400, 'TOO_LONG', 'The ' + field + ' is too long (max ' + max + ' characters).', 'Shorten the ' + field + ' and try again.');
+  }
+}
+
+// Promote is operator-only: it moves a memory to shared knowledge for
+// the whole team and cannot be undone in Meko. The token comes from
+// the environment (OPERATOR_TOKEN, or MEKO_OPERATOR_TOKEN); the
+// endpoint stays closed when no token is configured, and the public
+// demo UI has no Promote button. An operator sends the token as the
+// x-operator-token header.
+const OPERATOR_TOKEN = process.env.OPERATOR_TOKEN || process.env.MEKO_OPERATOR_TOKEN || '';
+function requireOperator(req) {
+  const sent = getHeader(req, 'x-operator-token');
+  if (!OPERATOR_TOKEN || !sent || sent !== OPERATOR_TOKEN) {
+    throw httpError(403, 'OPERATOR_ONLY', 'Promoting needs the operator token.', 'Send the operator token as the x-operator-token header.');
   }
 }
 
@@ -296,6 +329,8 @@ async function handleListTickets(agentId) {
 
 async function handleCreateTicket(body) {
   requireFields(body, ['title', 'description']);
+  checkLength(body.title, 'title');
+  checkLength(body.description, 'description');
   const agent = getAgent(resolveAgentId(body.agentId));
   const ticket = {
     id: newTicketId(),
@@ -504,6 +539,7 @@ async function handleDraft(id, body) {
   if (!ticket) throw httpError(404, 'NOT_FOUND', 'No ticket with id ' + id + ' exists.', 'Go back to the queue and pick a ticket from the list.');
   if (ticket.status === 'resolved') throw httpError(400, 'ALREADY_RESOLVED', 'This ticket is already resolved.', 'Open a new ticket for a new issue.');
   requireFields(body, ['text']);
+  checkLength(body.text, 'draft');
   ticket.draftReply = body.text;
   traceStep(ticket, 'draft-edited', 'The agent edited the draft reply.');
   await ticketStore().saveTicket(ticket);
@@ -539,6 +575,9 @@ async function handleResolve(id, body) {
   if (!ticket) throw httpError(404, 'NOT_FOUND', 'No ticket with id ' + id + ' exists.', 'Go back to the queue and pick a ticket from the list.');
   if (ticket.status === 'resolved') throw httpError(400, 'ALREADY_RESOLVED', 'This ticket is already resolved.', 'Open a new ticket for a new issue.');
   requireFields(body, ['fix']);
+  checkLength(body.fix, 'fix');
+  checkLength(body.diagnosis, 'diagnosis');
+  checkLength(body.verification, 'verification');
   const conversationId = await ensureConversation(ticket);
   const resolvedAt = nowIso();
   const handleMinutes = handleMinutesBetween(ticket.workStartedAt, resolvedAt);
@@ -610,7 +649,8 @@ async function handleResolve(id, body) {
   return { ticket, metrics: computeMetrics(await ticketStore().readSessions()) };
 }
 
-async function handlePromote(id) {
+async function handlePromote(id, req) {
+  requireOperator(req);
   const ticket = await ticketStore().getTicket(id);
   if (!ticket) throw httpError(404, 'NOT_FOUND', 'No ticket with id ' + id + ' exists.', 'Go back to the queue and pick a ticket from the list.');
   if (!ticket.resolution || !ticket.resolution.memoryId) {
@@ -687,6 +727,14 @@ async function handleListMemories(forceRefresh) {
 async function handleUpdateMemory(id, body) {
   requireFields(body, ['text']);
   const conv = await meko.createConversation('memory correction', { memoryId: id });
+  // Seed memories are read-only: the twelve demo resolutions are the
+  // shared starting data, and a correction would rewrite them for every
+  // visitor. Only resolutions the team stored can be corrected.
+  const existing = await meko.getMemory(id, conv.id);
+  const metadata = (existing && existing.metadata) || {};
+  if (metadata.seedTicket || metadata.demo) {
+    throw httpError(403, 'SEED_MEMORY', 'Seed memories are read-only and cannot be corrected.', 'Pick a resolution the team stored, not a demo seed.');
+  }
   await meko.updateMemory(id, body.text.trim(), conv.id);
   invalidateMemoriesCache();
   // Record the correction on the owning ticket's trace when one exists.
@@ -783,6 +831,11 @@ async function handleRequest(req, res) {
 
     if (parts[0] !== 'api') { serveStatic(req, res); return; }
 
+    const limited = checkRateLimit(req);
+    if (limited) {
+      return sendJson(res, 429, { error: { code: 'RATE_LIMITED', message: 'Too many requests. Wait ' + limited.retryAfter + ' seconds and try again.', recovery: 'Slow down a little, then retry.' } }, { 'Retry-After': String(limited.retryAfter) });
+    }
+
     if (req.method === 'GET' && url.pathname === '/api/health') return sendJson(res, 200, await handleHealth());
     if (req.method === 'GET' && url.pathname === '/api/agents') return sendJson(res, 200, await handleListAgents());
     if (req.method === 'GET' && url.pathname === '/api/tickets') return sendJson(res, 200, await handleListTickets(url.searchParams.get('agent')));
@@ -795,7 +848,7 @@ async function handleRequest(req, res) {
     if (req.method === 'POST' && parts[1] === 'tickets' && parts[3] === 'draft') return sendJson(res, 200, await handleDraft(parts[2], await readBody(req)));
     if (req.method === 'POST' && parts[1] === 'tickets' && parts[3] === 'send-reply') return sendJson(res, 200, await handleSendReply(parts[2]));
     if (req.method === 'POST' && parts[1] === 'tickets' && parts[3] === 'resolve') return sendJson(res, 200, await handleResolve(parts[2], await readBody(req)));
-    if (req.method === 'POST' && parts[1] === 'tickets' && parts[3] === 'promote') return sendJson(res, 200, await handlePromote(parts[2]));
+    if (req.method === 'POST' && parts[1] === 'tickets' && parts[3] === 'promote') return sendJson(res, 200, await handlePromote(parts[2], req));
     if (req.method === 'GET' && parts[1] === 'tickets' && parts[3] === 'conversation') return sendJson(res, 200, await handleGetConversation(parts[2]));
     if (req.method === 'GET' && url.pathname === '/api/conversations') return sendJson(res, 200, await handleListConversations());
     if (req.method === 'GET' && url.pathname === '/api/memories') return sendJson(res, 200, await handleListMemories(url.searchParams.get('refresh') === '1'));
