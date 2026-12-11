@@ -89,7 +89,7 @@ from the `path` query param), `maxDuration` 60, `DATA_DIR` →
 `/tmp/already-solved-data` (writable inside functions).
 ⚠️ AUTH: no Vercel login exists on this VM — `/opt/hatch/bin/vercel`
 is the Muse connector, not the CLI, and there is no VERCEL_TOKEN.
-Connect at https://agent.meta.ai/connectors/connect/vercel (Andi signs
+Connect Vercel first (Andi signs
 in with GitHub `andiPangeranm142`), then deploy via the connector's
 `create_deployment` or the CLI (`vercel env add` + `vercel --prod`).
 ⚠️ KEY FILE NOTE: `hidden_files/meko-api-key.txt` is a NOTES file, not

@@ -234,6 +234,16 @@ async function main() {
     await page.click('#resolveBtn');
     await waitFor(async () => (await page.textContent('#resolveNote') || '').includes('Resolution stored'), 20000, 'resolution stored note');
     check('desktop: resolve stores the resolution in Meko', true);
+    // Capture cleanup ids immediately, so a later failure cannot strand
+    // the test resolution in the shared datapack.
+    try {
+      const early = (await (await fetch(BASE + '/api/tickets')).json()).tickets || [];
+      const earlyTicket = early.find((t) => (t.description || '').includes(MARKER));
+      if (earlyTicket) {
+        storedMemoryId = (earlyTicket.resolution && earlyTicket.resolution.memoryId) || storedMemoryId;
+        testConversationId = earlyTicket.conversationId || testConversationId;
+      }
+    } catch { /* the marker sweep in cleanup still covers this run */ }
     const stampVisible = await page.isVisible('#ticketStamp');
     check('desktop: "Solved from memory" stamp shows', stampVisible);
 
@@ -320,24 +330,31 @@ async function main() {
     // carries the run marker, so it is deleted too. conversation_delete
     // is NOT assumed to work: Meko keeps listing deleted conversations,
     // so the cleanup re-lists and reports leftovers (known Meko limit).
-    if (storedMemoryId && testConversationId) {
+    // The sweep runs even when no id was captured: every memory this run
+    // creates carries the unique marker, so marker matches are deleted
+    // whatever their kind. Two passes, because the auto-extracted note
+    // can land a few seconds after the first list.
+    {
       try {
         const { createMekoClient } = require('../server/lib/meko');
         const meko = createMekoClient({ apiKey, datapackId: process.env.MEKO_DATAPACK_ID || null });
-        await meko.deleteMemory(storedMemoryId, testConversationId);
         const conv = await meko.createConversation('qa cleanup', { purpose: 'cleanup' });
-        const listed = await meko.getAllMemoriesEnriched({ page: 1, pageSize: 100, promoted: false, conversationId: conv.id });
-        for (const m of listed.memories) {
-          if (m.text && m.text.includes(MARKER) && !(m.metadata && m.metadata.kind === 'resolution')) {
-            await meko.deleteMemory(m.id, conv.id);
-            console.log('cleanup: deleted auto-extracted note ' + m.id);
+        if (storedMemoryId) await meko.deleteMemory(storedMemoryId, testConversationId || conv.id);
+        for (let pass = 0; pass < 2; pass++) {
+          if (pass > 0) await new Promise((r) => setTimeout(r, 10000));
+          const listed = await meko.getAllMemoriesEnriched({ page: 1, pageSize: 100, promoted: false, conversationId: conv.id });
+          for (const m of listed.memories) {
+            if (m.text && m.text.includes(MARKER)) {
+              await meko.deleteMemory(m.id, conv.id);
+              console.log('cleanup: deleted marker memory ' + m.id + ' (pass ' + (pass + 1) + ')');
+            }
           }
         }
         const afterMemories = await meko.getAllMemoriesEnriched({ page: 1, pageSize: 100, promoted: false, conversationId: conv.id });
         const memoryStillThere = afterMemories.memories.some((m) => m.id === storedMemoryId || (m.text && m.text.includes(MARKER)));
         console.log('cleanup: test memory verified deleted: ' + !memoryStillThere);
         if (memoryStillThere) failures.push('cleanup: test memory ' + storedMemoryId + ' still listed after delete');
-        await meko.deleteConversation(testConversationId);
+        if (testConversationId) await meko.deleteConversation(testConversationId);
         await meko.deleteConversation(conv.id);
         try {
           const remaining = await meko.listConversations(100);
