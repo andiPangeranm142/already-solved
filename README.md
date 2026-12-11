@@ -16,7 +16,7 @@ Reuse rate and minutes saved are computed from the desk's own session log, never
 
 ### Technical execution - 20%
 
-One command (`npm start`), one environment variable (`MEKO_API_KEY`), zero runtime dependencies (see [Quick start](#quick-start)). Tests: `npm test` passes 57/58 (1 skipped: the live happy path, which needs a working local path to Meko), including a live happy path against real Meko ([docs/qa-report.md](docs/qa-report.md)). Playwright end-to-end passes 22/22 at desktop 1280px and mobile 390px, with scrollWidth exactly 390 and 0 console errors. The limits are stated honestly in [Honest limits](#honest-limits), including the Meko-side quirks found live (promote is one-way, conversation deletes are unreliable, turns arrive late).
+One command (`npm start`), one environment variable (`MEKO_API_KEY`), no framework, and the local server core uses Node built-ins; the hosted Netlify function also uses `@netlify/blobs` for the shared ticket store (see [Quick start](#quick-start)). Tests: `npm test` passes 72 of 73 (0 fail, 1 skipped: the live happy path, which runs only when a Meko key is provided). That live happy path is also recorded against real Meko in [docs/qa-report.md](docs/qa-report.md). Playwright end-to-end passes 22/22 at desktop 1280px and mobile 390px, with scrollWidth exactly 390 and 0 console errors. The limits are stated honestly in [Honest limits](#honest-limits), including the Meko-side quirks found live (promote is one-way, conversation deletes are unreliable, turns arrive late).
 
 ### Innovation - 15%
 
@@ -36,13 +36,13 @@ The demo video is recorded: [video/demo.mp4](video/demo.mp4) (172 seconds, 2:52,
 | Send the reply and log the turn with its reasoning to Meko | Working | [server/index.js](server/index.js) (`handleSendReply`); turn appeared in the log 7.9s after opening it in QA ([docs/qa-report.md](docs/qa-report.md), F1) |
 | Resolve and store the full trace as a new Meko memory | Working | [server/index.js](server/index.js) (`handleResolve`); live-E2E stored memory `a9743526-de81-474d-bf13-c00324ff6005` ([docs/qa-report.md](docs/qa-report.md)) |
 | A second identical ticket finds the newly stored memory | Working | Live-E2E: second ticket found the new memory, 5 matches ([docs/qa-report.md](docs/qa-report.md)) |
-| Two agents share one datapack, with cross-agent reuse visible | Working | Raka (billing, checkout, accounts) and Maya (technical, sync, integrations) have separate queues (`GET /api/tickets?agent=`); both read and write the same `meko_default_datapack`. Every stored resolution records its agent in Meko metadata (`agentId`, `agentName`); a match stored by the other agent shows "Stored by Raka" plus a "Cross-agent reuse" badge, and applying it writes a `cross-agent-reuse` step on the trace ([server/lib/agents.js](server/lib/agents.js); [docs/two-agents.md](docs/two-agents.md)). Mock proof in [tests/agents.test.js](tests/agents.test.js); live proof script `scripts/live-cross-agent-e2e.sh` (run against the deployed site after deploy; not yet executed against this build - the 5 Dec 2026 deploy from this VM was blocked, see [Honest limits](#honest-limits)) |
+| Two agents share one datapack, with cross-agent reuse visible | Working | Raka (billing, checkout, accounts) and Maya (technical, sync, integrations) have separate queues (`GET /api/tickets?agent=`); both read and write the same `meko_default_datapack`. Every stored resolution records its agent in Meko metadata (`agentId`, `agentName`); a match stored by the other agent shows "Stored by Raka" plus a "Cross-agent reuse" badge, and applying it writes a `cross-agent-reuse` step on the trace ([server/lib/agents.js](server/lib/agents.js); [docs/two-agents.md](docs/two-agents.md)). Mock proof in [tests/agents.test.js](tests/agents.test.js); live proof script `scripts/live-cross-agent-e2e.sh`, run against the deployed site: Maya found the fix Raka stored and the trace recorded `cross-agent-reuse` |
 | Conflict detection: disagreeing fixes for the same issue surface as a group to pick from | Working | Every stored resolution carries an issue fingerprint in Meko metadata (`issueTokens`, `issueFingerprint`); a search groups matches about the same issue (Dice >= 0.5) with different fixes (fix Jaccard < 0.5) into a conflict panel. A group only surfaces when it is relevant to the current ticket: its best member must score >= 0.5 and >= 0.6x the search's top score, so an unrelated ticket never shows the panel even when both disagreeing memories are in its top 5 (measured live 6 Dec 2026: SSO memories 0.33/0.32 vs a 0.75 top seed stay hidden; 0.84/0.43 on an SSO ticket show). "Use this fix" applies the chosen fix and writes a `conflict-resolved` trace step naming the kept and set-aside memories; "Not a conflict" dismisses the group for the ticket ([server/lib/conflicts.js](server/lib/conflicts.js); [docs/conflicts.md](docs/conflicts.md)). Mock proof in [tests/conflicts.test.js](tests/conflicts.test.js); live proof script `scripts/live-conflict-e2e.sh` |
 | Conversation log per ticket, with polling while Meko writes the turn | Working | [public/app.js](public/app.js) (`toggleConversationLog`, 5s poll, 45s cap, Refresh button); [server/index.js](server/index.js) (`handleGetConversation`) |
 | Correct a stored memory, with the correction on the ticket trace | Working | [server/index.js](server/index.js) (`handleUpdateMemory`); `memory_update` verified live in Phase 8 |
 | Promote a proven memory to the datapack knowledge base | Partial | [server/index.js](server/index.js) (`handlePromote`); see [Feature status](#feature-status) |
 | Memory health dashboard: reuse rate, minutes saved, computed from the session log | Working | [server/lib/metrics.js](server/lib/metrics.js); hand-checked against `data/sessions.json` in live-E2E ([docs/qa-report.md](docs/qa-report.md)) |
-| Memories list (stored resolutions only), with 60s cache and Refresh bypass | Working | [server/index.js](server/index.js) (`handleListMemories`); cold 4.27s, cached 0.0018s, Refresh 2.10s ([docs/qa-report.md](docs/qa-report.md), F5) |
+| Memories list (stored resolutions only), with a 10-minute stale-while-revalidate cache and Refresh bypass | Working | [server/index.js](server/index.js) (`handleListMemories`); cold 4.27s, cached 0.0018s, Refresh 2.10s ([docs/qa-report.md](docs/qa-report.md), F5) |
 | Health check: server plus Meko connection and datapack | Working | [server/index.js](server/index.js) (`handleHealth`); live-E2E: `meko=connected`, datapack `meko_default_datapack` |
 | Seed 12 labelled demo resolutions, idempotent | Working | [server/lib/seed-data.js](server/lib/seed-data.js); [server/index.js](server/index.js) (`handleSeedDemo`); clean-run check: 0 created, 12 skipped |
 
@@ -54,7 +54,7 @@ All 6 Must features from the MVP (intake, Meko memory search with scores, apply/
 
 ### Partial
 
-- **Promote** (`POST /api/tickets/:id/promote`, `memory_promote` in [server/lib/meko.js](server/lib/meko.js)). The endpoint and the UI button work, and `memory_promote` itself was verified live during adapter probing (it returns `inserted_ids`). But the live UI click is deliberately untested: promote is one-way and permanent (see [Honest limits](#honest-limits)), so the live test and QA runs do not promote their throwaway memories. Promote is covered by the mock happy path in [tests/happy-path.test.js](tests/happy-path.test.js) only. Do not click Promote on a memory you are not sure about.
+- **Promote** (`POST /api/tickets/:id/promote`, `memory_promote` in [server/lib/meko.js](server/lib/meko.js)). `memory_promote` itself was verified live during adapter probing (it returns `inserted_ids`). The public demo deliberately has no Promote button, and the endpoint is operator-only and closed unless an operator token is configured, because promote is one-way and permanent (see [Honest limits](#honest-limits)). Live test and QA runs therefore do not promote throwaway memories. The guarded flow is covered by mock tests in [tests/happy-path.test.js](tests/happy-path.test.js) and [tests/security.test.js](tests/security.test.js).
 
 ### Not yet implemented
 
@@ -62,7 +62,7 @@ All 6 Must features from the MVP (intake, Meko memory search with scores, apply/
 
 ## Quick start
 
-One command, one environment variable, no install step. [package.json](package.json) has no `dependencies` at all - the server uses Node built-ins only (`http`, `fs`, `path`, `crypto`, `fetch`) and needs Node 20 or newer. Playwright is a dev-only dependency, used only by `npm run qa`.
+One command and one environment variable locally, with Node 20 or newer. The local server core uses Node built-ins (`http`, `fs`, `path`, `crypto`, `fetch`) and falls back to local JSON files when no Netlify Blobs context is present. [package.json](package.json) declares `@netlify/blobs` for the hosted shared ticket store; run `npm install` first if you want that hosted path or the Playwright QA script. Playwright is dev-only, used only by `npm run qa`.
 
 ```bash
 cp .env.example .env   # then put your Meko key in .env
@@ -100,19 +100,19 @@ npm run qa      # Playwright end-to-end against live Meko, desktop + 390px
 ```mermaid
 flowchart LR
     Browser["Browser\nstatic frontend\npublic/index.html + styles.css + app.js"]
-    Server["Node REST server\nserver/index.js\nno framework, Node built-ins only"]
+    Server["Node REST server\nserver/index.js\nno framework"]
     Meko["Meko MCP\nhttps://mcp.mekodata.ai/mcp\nHTTPS JSON-RPC, SSE\nmemories, conversations, traces"]
-    Store["Local JSON store\ndata/tickets.json\ndata/sessions.json\ngitignored"]
+    Store["Ticket store\nNetlify Blobs when hosted\nlocal JSON files otherwise"]
     Browser --> Server
     Server --> Meko
     Server --> Store
 ```
 
-Meko is the memory layer: every memory, conversation, and trace lives in the datapack. Tickets and the session log live in local JSON files beside the server (`data/`, gitignored) because they are the desk's own working state; the dashboard metrics are computed from that log by [server/lib/metrics.js](server/lib/metrics.js). The Meko adapter ([server/lib/meko.js](server/lib/meko.js)) speaks MCP directly over HTTPS with `fetch`, no SDK. Seeded demo data lives in [server/lib/seed-data.js](server/lib/seed-data.js).
+Meko is the memory layer: every memory, conversation, and trace lives in the datapack. Tickets and the session log live in Netlify Blobs in the hosted demo, or in local JSON files beside the server (`data/`, gitignored) when run locally, because they are the desk's own working state; the dashboard metrics are computed from that log by [server/lib/metrics.js](server/lib/metrics.js). The Meko adapter ([server/lib/meko.js](server/lib/meko.js)) speaks MCP directly over HTTPS with `fetch`, no SDK. Seeded demo data lives in [server/lib/seed-data.js](server/lib/seed-data.js).
 
 ### API
 
-16 paths, 17 method-plus-path routes, all in [server/index.js](server/index.js):
+18 paths, 19 method-plus-path routes, all in [server/index.js](server/index.js):
 
 | Method | Endpoint | What it does |
 |---|---|---|
@@ -123,13 +123,15 @@ Meko is the memory layer: every memory, conversation, and trace lives in the dat
 | GET | `/api/tickets/:id` | One ticket with its trace |
 | POST | `/api/tickets/:id/search` | `memory_search` for past fixes, with relevance scores |
 | POST | `/api/tickets/:id/apply` | `memory_get_by_id` plus draft the reply from the stored fix |
+| POST | `/api/tickets/:id/resolve-conflict` | Record which disagreeing fix stands and draft from that fix |
+| POST | `/api/tickets/:id/dismiss-conflict` | Record that a flagged group is not a conflict for this ticket |
 | POST | `/api/tickets/:id/draft` | Save an edited draft reply |
 | POST | `/api/tickets/:id/send-reply` | `conversation_add_message`, logs the turn plus reasoning |
 | POST | `/api/tickets/:id/resolve` | `memory_add` with the full trace; updates the session log |
 | POST | `/api/tickets/:id/promote` | `memory_promote` to shared knowledge (operator-only: send the operator token as the `x-operator-token` header; without it the endpoint answers 403) |
 | GET | `/api/tickets/:id/conversation` | `conversation_get` with messages |
 | GET | `/api/conversations` | `conversation_list` |
-| GET | `/api/memories` | `memory_get_all`, regular plus promoted, resolutions only (`?refresh=1` bypasses the 60s cache) |
+| GET | `/api/memories` | `memory_get_all`, regular plus promoted, resolutions only (`?refresh=1` bypasses the 10-minute cache) |
 | PATCH | `/api/memories/:id` | `memory_update` (correction, recorded on the trace) |
 | GET | `/api/metrics` | Reuse rate plus minutes saved, computed from the session log |
 | POST | `/api/seed-demo` | Idempotent seed of the 12 demo resolutions |
@@ -163,7 +165,7 @@ The 12 seeded demo resolutions, from [server/lib/seed-data.js](server/lib/seed-d
 
 ## Verified numbers
 
-Every number below was observed in a run recorded in [docs/qa-report.md](docs/qa-report.md) (Phase 9, 29 Nov 2026). Nothing here is a projection.
+Every number below was observed in a recorded run. Dated entries describe that run; the current test count is stated in Technical execution above. Nothing here is a projection.
 
 - `npm test`: **25/25 pass, 0 fail, 0 skipped**, including the live happy path against real Meko (35.2s).
 - `npm test` (5 Dec 2026, two-agent work): **28 pass, 0 fail, 1 skipped** of 29 tests. The skipped test is the live happy path (needs a working local path to Meko; see Honest limits). The 4 new agent tests are mock-based and green: agent list, agentId default/fallback, per-agent queue filter, full cross-agent flow (Raka stores, Maya finds, applies, stores as Maya), plus the switcher UI check.
@@ -194,7 +196,6 @@ Every number below was observed in a run recorded in [docs/qa-report.md](docs/qa
 - **Meko writes its own notes too.** Every `conversation_add_message` turn makes Meko auto-extract a short summary memory from the conversation. Those notes carry no fix, so the desk keeps them out of the past-fix list and the memory list (only stored resolutions, `kind: 'resolution'`, are shown there). They still count in the dashboard total, labelled "Memories in Meko (including Meko's auto notes)", because that number is Meko's own raw count.
 - **Out of scope by design.** No email ingestion, no live chat widget, no voice, no multi-channel (WhatsApp, social, SMS), no SSO or roles beyond Meko datapack roles, no billing or subscriptions, no multiple workspaces in one install, no model choice. The full Won't list with revisit triggers is in MVP.md in the project folder.
 - **No real customer data.** The 12 seeded resolutions are invented demo cases, labelled as such. They exist so the loop can be shown without a real support history.
-- **Local Node egress to Meko and Netlify is broken on this dev VM (5 Dec 2026).** Node `fetch` from this machine fails against `mcp.mekodata.ai` and `already-solved.netlify.app` ("fetch failed" / "Request was cancelled") while `curl` from the same machine reaches both fine and Node `fetch` reaches other hosts (example.com: 200). The deployed Netlify function is unaffected - its health check reports `meko=connected`. Consequence: the live happy-path test inside `npm test` cannot run from this VM right now; the mock suite (57 pass, 0 fail) is the local gate, and live proof runs against the Netlify deployment instead (`scripts/live-e2e.js` and `scripts/live-cross-agent-e2e.sh` are curl-based for exactly this reason). This is an environment limit, not a product bug, and it also affects the pre-existing live test, not only the new agent tests. The same session also blocks writes at the egress layer: `git push` dies mid-transfer (curl 56, tried 4 times 5 Dec 2026) and `POST /api/v1/sites/:id/deploys` is denied by session policy (`policy_denied`, `proactivity_read_only_preparation`, rule `hitl_domain_allow_netlify_com_150f3f6d`), while GETs to the same API work. The Netlify token itself is valid (verified by curl: user `andijiphone@gmail.com`). Deploys and pushes from this VM need a session without that read-only policy; from a normal session `netlify deploy --prod` works, and `scripts/netlify-deploy-api.sh` (+ `scripts/netlify-deploy-prep.mjs`) is a curl-based fallback that does exactly what the CLI deploy does.
 
 ## Numbers to find
 

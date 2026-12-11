@@ -133,7 +133,7 @@
 
 - Time: about 12 sec. Status: shown.
 - Content:
-  - Proven: `npm test` 72 pass, 1 skip, including a live happy path against real Meko.
+  - Proven: `npm test` 72 pass, 1 skip, plus a recorded live happy path against real Meko.
   - Proven: Playwright 22/22 pass, desktop 1280px and mobile 390px, 0 console errors.
   - Proven: live Meko happy path, seed-01 ~0.74, second ticket finds the stored memory.
   - Proven: 12 seeded demo resolutions, labelled "Demo data", repo public.
@@ -219,17 +219,17 @@ Appendix slides are not counted in the 12. Show them only if a judge asks. Do no
 - Headline: Meko is the memory layer. Everything else is a thin desk around it.
 - Content:
   - Browser, static frontend: public/index.html plus styles.css plus app.js.
-  - Node REST server: server/index.js, no framework, Node built-ins only.
+  - Node REST server: server/index.js, no framework.
   - Meko MCP: https://mcp.mekodata.ai/mcp, HTTPS JSON-RPC, SSE, memories, conversations, traces. Meko MCP v3.2.4, 57 tools.
-  - Local JSON store: data/tickets.json, data/sessions.json, gitignored. Tickets and the session log live here. Metrics are computed from that log.
+  - Ticket store: Netlify Blobs in the hosted demo, local JSON files when run locally. Tickets and the session log live here. Metrics are computed from that log.
   - The frontend never sees the API key. The server holds it server-side in an environment variable.
 - Visual: the same Mermaid diagram as the README, rendered on paper, left to right, with terracotta arrows:
   - ```mermaid
     flowchart LR
         Browser["Browser\nstatic frontend\npublic/index.html + styles.css + app.js"]
-        Server["Node REST server\nserver/index.js\nno framework, Node built-ins only"]
+        Server["Node REST server\nserver/index.js\nno framework"]
         Meko["Meko MCP\nhttps://mcp.mekodata.ai/mcp\nHTTPS JSON-RPC, SSE\nmemories, conversations, traces"]
-        Store["Local JSON store\ndata/tickets.json\ndata/sessions.json\ngitignored"]
+        Store["Ticket store\nNetlify Blobs when hosted\nlocal JSON files otherwise"]
         Browser --> Server
         Server --> Meko
         Server --> Store
@@ -238,18 +238,21 @@ Appendix slides are not counted in the 12. Show them only if a judge asks. Do no
 
 ### Appendix A2 - API table
 
-- Headline: 16 routes, 15 paths, all in server/index.js.
+- Headline: 19 routes, 18 paths, all in server/index.js.
 - Content: the full API table, verified against server/index.js in the README:
   - GET /api/health: server plus Meko connection status and datapack.
+  - GET /api/agents: the desk agents, Raka and Maya, with their roles.
   - GET /api/tickets: list tickets, newest first.
   - POST /api/tickets: open a ticket, creates a Meko conversation.
   - GET /api/tickets/:id: one ticket with its trace.
   - POST /api/tickets/:id/search: memory_search for past fixes, with relevance scores.
   - POST /api/tickets/:id/apply: memory_get_by_id plus draft the reply from the stored fix.
+  - POST /api/tickets/:id/resolve-conflict: record which disagreeing fix stands and draft from it.
+  - POST /api/tickets/:id/dismiss-conflict: record that a flagged group is not a conflict for this ticket.
   - POST /api/tickets/:id/draft: save an edited draft reply.
   - POST /api/tickets/:id/send-reply: conversation_add_message, logs the turn plus reasoning.
   - POST /api/tickets/:id/resolve: memory_add with the full trace, updates the session log.
-  - POST /api/tickets/:id/promote: memory_promote to shared knowledge.
+  - POST /api/tickets/:id/promote: memory_promote to shared knowledge, operator-only.
   - GET /api/tickets/:id/conversation: conversation_get with messages.
   - GET /api/conversations: conversation_list.
   - GET /api/memories: memory_get_all, regular plus promoted, resolutions only. ?refresh=1 bypasses the 10-min cache.
@@ -257,7 +260,7 @@ Appendix slides are not counted in the 12. Show them only if a judge asks. Do no
   - GET /api/metrics: reuse rate plus minutes saved, computed from the session log.
   - POST /api/seed-demo: idempotent seed of the 12 demo resolutions.
 - Visual: a plain paper table, Inter, one row per route, method in terracotta, path in ink, action in ink soft. No diagram.
-- Speaker notes: "Sixteen routes, fifteen paths. Every step of the loop is one route, and every route maps to a Meko tool. The table is in the README, verified against the code."
+- Speaker notes: "Nineteen routes, eighteen paths. Every step of the loop is one route; memory and conversation routes map directly to Meko tools. The table is in the README, verified against the code."
 
 ### Appendix A3 - Honest limits
 
@@ -303,7 +306,7 @@ Appendix slides are not counted in the 12. Show them only if a judge asks. Do no
   - How does it scale? One datapack per team, so each team's memory is separate by design. The backend is a thin adapter: one module talks to Meko, so a Meko change is a config change, not a rewrite. There is no model dependency in the product, and Meko is open source under Apache 2.0, so self-hosted Meko is a fallback.
   - How do you make money? Three tiers, anchored to sourced prices. Free is $0: 1 agent, 1 datapack, 100 stored memories. Desk is $19 per agent per month, billed annually ($23 monthly): up to 10 agents, unlimited memories. Team is $45 per agent per month, billed annually ($54 monthly): 11 to 50 agents, audit export and admin controls. No per-resolution fee: charging per resolution would tax the value memory creates.
   - What if Zendesk copies the trace? It can, and that is the top threat. Our defense is to ship first, win the Meko-native story, and stay cheap enough that a Zendesk customer keeps us as a sidecar beside its helpdesk instead of waiting for the bundle.
-  - Is the demo real? Yes. The 12 seeded resolutions are labelled demo data, the search runs live against real Meko, the metrics are computed from the session log, and the QA report records `npm test` 25 of 25, live end-to-end pass, and Playwright 22 of 22.
+  - Is the demo real? Yes. The 12 seeded resolutions are labelled demo data, the search runs live against real Meko, the metrics are computed from the session log, and QA records `npm test` 72 pass, 0 fail, 1 skip, a live end-to-end pass, and Playwright 22 of 22.
 - Visual: a plain paper list, one objection per row, question in Calistoga, answer in Inter below it. No extra slides per question.
 - Speaker notes: "Use these only if asked. Keep each answer short, name the number, and stop. Do not read all six on stage."
 
@@ -317,7 +320,7 @@ Appendix slides are not counted in the 12. Show them only if a judge asks. Do no
 - Demo search (live-read on stage; read both scores from the screen, never quote them from memory): expected range on a clean datapack seed-01 about 0.74 (observed 0.73-0.75), next best about 0.33 (observed 0.32-0.35), 5 matches. Exact live figures: seed-01 0.7365, next best 0.3255, in the Phase 9 live re-verification; seed-01 0.7470 in the `npm test` live happy path. Source: docs/qa-report.md.
 - Demo dashboard (live-read on stage; read minutes saved from the screen, never quote 7 from memory): 0 to 1 resolved, reuse rate 100%; minutes saved was 7 in the live end-to-end run (0 min handle), 6.8 in the Playwright run (0.2 min), 5.3 in the video run (1.7 min). Formula: max(0, 7 minus handle minutes) per memory-resolved ticket, computed from the session log. Source: docs/qa-report.md and README.md.
 - Conversation turn latency: 7.9 seconds in the Playwright QA run, about 25 to 35 seconds in earlier runs, about 30 seconds as the stated wait. Log polls every 5 seconds for up to 45 seconds. Source: docs/qa-report.md, F1.
-- Tests: `npm test` 72 pass, 0 fail, 1 skip, including a live happy path against real Meko. Playwright 22/22 pass: 18 desktop at 1280px, 3 mobile at 390px, 1 console-error check. Console errors: 0. ScrollWidth 390 on queue, ticket, and dashboard. Source: docs/qa-report.md.
+- Tests: `npm test` 72 pass, 0 fail, 1 skip; the skipped live happy path is recorded separately against real Meko. Playwright 22/22 pass: 18 desktop at 1280px, 3 mobile at 390px, 1 console-error check. Console errors: 0. ScrollWidth 390 on queue, ticket, and dashboard. Source: docs/qa-report.md.
 - Meko: MCP v3.2.4, 57 tools, verified by the live spike on 29 Nov 2026. Free tier: 10 datapacks, 100 MB knowledge base storage, 1,000 conversation turns, 10 million Workbench tokens, Standard $25 per month after that. Source: HACKATHON.md and https://docs.mekodata.ai/use-meko/datapacks/
 - Market: TAM $15.6B in 2026 to $38.3B by 2036, 9.4% CAGR: Future Market Insights, via OpenPR, 19 Nov 2026. Source: market-check.md.
 - SAM $2.34B: Estimate, $15.6B x 15%. The 15% share is our assumption, not a sourced figure. Source: market-check.md and pitch.md.

@@ -42,7 +42,7 @@ NOTE: Judging weights are Use of Meko 30 percent, Impact and usefulness 25 perce
 
 CUE: Before the pitch, start the app with one command (`npm start`), one environment variable (`MEKO_API_KEY`), and the 12 seeded demo memories already in Meko. Check the queue loads. Do not open a terminal on stage. Do not show a login screen, a loading spinner, or code.
 
-CUE: The demo below is only what the Phase 9 QA report proves works: `npm test` 25 of 25 pass, live end-to-end pass against real Meko, Playwright 22 of 22 checks pass, 0 console errors, desktop and 390 px mobile. Every number in this section comes from that QA run.
+CUE: The demo below is only what the recorded QA proves works: the current suite is `npm test` 72 pass, 0 fail, 1 skip; the live end-to-end run passed against real Meko; Playwright passed 22 of 22 checks with 0 console errors on desktop and 390 px mobile.
 
 ### Beat 1 - A repeat ticket arrives (queue screen, about 15 sec)
 
@@ -151,7 +151,7 @@ NOTE: Total prizes are 10,000 dollars in cash: Grand 4,000, Runner-up 2,500, Sec
 - How does it scale? One datapack per team, so each team's memory is separate by design. The backend is a thin adapter: one module talks to Meko, so a Meko change is a config change, not a rewrite. There is no model dependency in the product, and Meko is open source under Apache 2.0, so self-hosted Meko is a fallback.
 - How do you make money? Three tiers, anchored to sourced prices. Free is 0 dollars: 1 agent, 1 datapack, 100 stored memories. Desk is 19 dollars per agent per month, billed annually (23 dollars monthly): up to 10 agents, unlimited memories. Team is 45 dollars per agent per month, billed annually (54 dollars monthly): 11 to 50 agents, audit export and admin controls. No per-resolution fee: charging per resolution would tax the value memory creates.
 - What if Zendesk copies the trace? It can, and that is the top threat. Our defense is to ship first, win the Meko-native story, and stay cheap enough that a Zendesk customer keeps us as a sidecar beside its helpdesk instead of waiting for the bundle.
-- Is the demo real? Yes. The 12 seeded resolutions are labelled demo data, the search runs live against real Meko, the metrics are computed from the session log, and the QA report records `npm test` 25 of 25, live end-to-end pass, and Playwright 22 of 22.
+- Is the demo real? Yes. The 12 seeded resolutions are labelled demo data, the search runs live against real Meko, the metrics are computed from the session log, and QA records `npm test` 72 pass, 0 fail, 1 skip, a live end-to-end pass, and Playwright 22 of 22.
 
 ## Numbers to find
 

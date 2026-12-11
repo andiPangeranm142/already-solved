@@ -191,7 +191,7 @@
     <div class="col">
       <p><span class="pill green">Proven</span></p>
       <ul>
-        <li><span class="check">&#10003;</span> <code>npm test</code> <b>72 pass, 1 skip</b>, incl. a live happy path against real Meko</li>
+        <li><span class="check">&#10003;</span> <code>npm test</code> <b>72 pass, 1 skip</b>, plus a recorded live happy path against real Meko</li>
         <li><span class="check">&#10003;</span> Playwright <b>22/22 pass</b>, desktop 1280px and mobile 390px, 0 console errors</li>
         <li><span class="check">&#10003;</span> Live Meko happy path, seed-01 ~0.74; second ticket finds the stored memory</li>
         <li><span class="check">&#10003;</span> 12 seeded demo resolutions, labelled &ldquo;Demo data&rdquo;; repo public</li>
@@ -334,12 +334,12 @@
     <div class="node">Browser<br><span style="font-weight:400; font-size:13px;">static frontend</span></div><div class="arrow">&rarr;</div>
     <div class="node">Node REST server<br><span style="font-weight:400; font-size:13px;">no framework</span></div><div class="arrow">&rarr;</div>
     <div class="node orange">Meko MCP<br><span style="font-weight:400; font-size:13px;">v3.2.4 &middot; 57 tools</span></div><div class="arrow">&rarr;</div>
-    <div class="node green">Local JSON store<br><span style="font-weight:400; font-size:13px;">gitignored</span></div>
+    <div class="node green">Ticket store<br><span style="font-weight:400; font-size:13px;">Blobs hosted, JSON local</span></div>
   </div>
   <ul style="margin-top:16px;">
     <li>Browser: <code>public/index.html</code> + <code>styles.css</code> + <code>app.js</code></li>
-    <li>Server: <code>server/index.js</code>, Node built-ins only: <code>https://mcp.mekodata.ai/mcp</code>, HTTPS JSON-RPC, SSE</li>
-    <li>Store: <code>data/tickets.json</code>, <code>data/sessions.json</code>. Tickets and the session log live here; metrics are computed from that log.</li>
+    <li>Server: <code>server/index.js</code>, no framework: <code>https://mcp.mekodata.ai/mcp</code>, HTTPS JSON-RPC, SSE</li>
+    <li>Store: Netlify Blobs in the hosted demo, local JSON files when run locally. Tickets and the session log live here; metrics are computed from that log.</li>
     <li>The frontend never sees the API key. The server holds it server-side in an environment variable.</li>
   </ul>
   <p class="small">Without Meko there is no product. The backend is a thin adapter that speaks MCP directly over HTTPS with fetch, no SDK.</p>
@@ -349,18 +349,21 @@
 <!-- ============ APPENDIX A2 : API TABLE ============ -->
 <section class="slide">
   <div class="kicker">Appendix A2 &middot; API table</div>
-  <h1>16 routes, 15 paths, all in <span class="accent">server/index.js</span>.</h1>
+  <h1>19 routes, 18 paths, all in <span class="accent">server/index.js</span>.</h1>
   <div class="twocol dense">
     <div><code>GET /api/health</code>: server + Meko status, datapack</div>
+    <div><code>GET /api/agents</code>: Raka and Maya, with their roles</div>
     <div><code>GET /api/tickets</code>: list, newest first</div>
     <div><code>POST /api/tickets</code>: open a ticket, creates a Meko conversation</div>
     <div><code>GET /api/tickets/:id</code>: one ticket with its trace</div>
     <div><code>POST /api/tickets/:id/search</code>: memory_search, with relevance scores</div>
     <div><code>POST /api/tickets/:id/apply</code>: memory_get_by_id + draft from the stored fix</div>
+    <div><code>POST /api/tickets/:id/resolve-conflict</code>: choose which fix stands</div>
+    <div><code>POST /api/tickets/:id/dismiss-conflict</code>: dismiss a flagged group</div>
     <div><code>POST /api/tickets/:id/draft</code>: save an edited draft reply</div>
     <div><code>POST /api/tickets/:id/send-reply</code>: conversation_add_message, logs turn + reasoning</div>
     <div><code>POST /api/tickets/:id/resolve</code>: memory_add with the full trace, updates session log</div>
-    <div><code>POST /api/tickets/:id/promote</code>: memory_promote to shared knowledge</div>
+    <div><code>POST /api/tickets/:id/promote</code>: memory_promote, operator-only</div>
     <div><code>GET /api/tickets/:id/conversation</code>: conversation_get with messages</div>
     <div><code>GET /api/conversations</code>: conversation_list</div>
     <div><code>GET /api/memories</code>: memory_get_all, resolutions only. <code>?refresh=1</code> bypasses the 10-min cache</div>
@@ -368,7 +371,7 @@
     <div><code>GET /api/metrics</code>: reuse rate + minutes saved, from the session log</div>
     <div><code>POST /api/seed-demo</code>: idempotent seed of the 12 demo resolutions</div>
   </div>
-  <p class="small" style="margin-top:12px;">Every step of the loop is one route, and every route maps to a Meko tool. The table is in the README, verified against the code.</p>
+  <p class="small" style="margin-top:12px;">Every step of the loop is one route; memory and conversation routes map directly to Meko tools. The table is in the README, verified against the code.</p>
   <div class="foot"><span class="brand">already-solved</span><span>Appendix A2 &middot; 14 / 17</span></div>
 </section>
 
