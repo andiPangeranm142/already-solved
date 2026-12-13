@@ -21,9 +21,9 @@
 //     key; per-key writes are last-write-wins only for the same ticket.
 //   - Strong consistency: a write is visible to every instance the
 //     moment it returns (the default is eventual, up to 60s drift).
-//   - Tickets stay ephemeral demo state: no migration, no backup. The
-//     store starts empty on first use and grows with demo traffic;
-//     clear it before Demo Day with `netlify blobs:delete` (see docs).
+//   - Tickets persist across deploys. The hosted store holds genuine
+//     tester evidence, so it must not be cleared to recreate an empty
+//     dashboard. Any state change needs an explicit preflight decision.
 'use strict';
 
 const STORE_NAME = 'already-solved-desk';

@@ -17,3 +17,8 @@ video/src/
 # Deck screenshot raw viewports. Local only; the composed figures
 # (docs/screenshots/fig-*.png) + boxes.json are committed.
 docs/screenshots/raw/
+
+# Raw demo takes stay local. The finished demo.mp4 remains tracked.
+video/demo-nomix.mp4
+video/demo-v1-0.33.mp4
+video/pre.mp4

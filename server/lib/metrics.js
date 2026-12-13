@@ -1,11 +1,12 @@
-// Metrics — already-solved
+// Metrics, already-solved
 // Pure functions only: no I/O, no Meko, no dates from the clock.
 // Every number on the dashboard is computed from the session log by these
 // functions, never hardcoded.
 //
 // Rules (from the MVP):
 //   - Baseline handle time is 7 minutes per ticket.
-//   - Handle time is measured from first open (workStartedAt) to resolve.
+//   - Handle time is measured from ticket intake (createdAt, also stored
+//     as workStartedAt) to resolve.
 //   - Minutes saved per ticket is clamped at zero: max(0, 7 - handleMinutes).
 //     A ticket that took longer than baseline saved nothing, it did not
 //     "lose" minutes.

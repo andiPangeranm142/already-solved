@@ -146,7 +146,7 @@
       <div class="figcap">Decision trace: every step, in order.</div>
     </div>
   </div>
-  <p class="small" style="margin-top:10px;">Live demo, hosted: https://already-solved.netlify.app, two agents, one shared Meko memory. Screenshots captured 6 Dec 2026 from the live app.</p>
+  <p class="small" style="margin-top:10px;">Live demo, hosted: https://already-solved.netlify.app, two agents, one shared Meko memory. Staged screenshots captured 6 Dec 2026 from the live app. They show the product surfaces, not the current hosted tester state. Current hosted state is 13 visible stored resolutions and one resolved tester ticket.</p>
   <div class="foot"><span class="brand">already-solved</span><span>ContextCon 2027 &middot; 04 / 17</span></div>
 </section>
 
@@ -157,11 +157,11 @@
   <p class="small" style="margin-bottom:12px;"><span class="pill">Presenter cue card</span> &nbsp; Not projected. The audience sees the live app only. ~100 sec, 4 beats. Demo numbers are read live from the screen, never quoted from memory.</p>
   <div class="cue">
     <div class="beat"><b>Beat 1 &middot; Queue (~15 sec):</b> new ticket, &ldquo;Checkout button does nothing on Safari&rdquo;, Northwind Retail, email. Say the demo data is labelled &ldquo;Demo data&rdquo; first.</div>
-    <div class="beat"><b>Beat 2 &middot; Search (~25 sec):</b> 5 matches, top match seed-01. Read both scores aloud from the screen (expected ~0.74 and ~0.33 on a clean datapack).</div>
+    <div class="beat"><b>Beat 2 &middot; Search (~25 sec):</b> five shown resolutions. Name the top stored Safari fix exactly as shown and read both scores aloud from the screen. The tester resolution can also match.</div>
     <div class="beat"><b>Beat 3 &middot; Trace and apply (~25 sec):</b> read the trace, click &ldquo;Apply this fix&rdquo;, edit one line, send.</div>
-    <div class="beat" style="margin-bottom:0;"><b>Beat 4 &middot; Resolve and store (~25 sec):</b> mark resolved and store, dashboard 0 to 1 resolved, 100% reuse, read minutes saved from the screen, then a second identical ticket finds the stored memory.</div>
+    <div class="beat" style="margin-bottom:0;"><b>Beat 4 &middot; Resolve and store (~25 sec):</b> mark resolved and store, dashboard moves from the count on screen to one more resolved ticket. Read reuse rate and minutes saved from the screen, then a second identical ticket finds the stored memory.</div>
   </div>
-  <p class="small" style="margin-top:12px;">Open the hosted demo, https://already-solved.netlify.app; 12 seeded demo memories already in Meko. No terminal, no login screen, no code on stage.</p>
+  <p class="small" style="margin-top:12px;">Open the hosted demo, https://already-solved.netlify.app; 12 labelled demo resolutions plus one genuine tester resolution already in Meko, 13 visible stored resolutions in total. No terminal, no login screen, no code on stage.</p>
   <div class="foot"><span class="brand">already-solved</span><span>ContextCon 2027 &middot; 05 / 17</span></div>
 </section>
 
@@ -192,7 +192,7 @@
       <p><span class="pill green">Proven</span></p>
       <ul>
         <li><span class="check">&#10003;</span> <code>npm test</code> <b>74 pass, 1 skip</b>, plus a recorded live happy path against real Meko</li>
-        <li><span class="check">&#10003;</span> Playwright <b>22/22 pass</b>, desktop 1280px and mobile 390px, 0 console errors</li>
+        <li><span class="check">&#10003;</span> Playwright mock QA <b>61/61 pass</b>, desktop 1280px and mobile 390px, 0 app console errors outside injected error states</li>
         <li><span class="check">&#10003;</span> Live Meko happy path, seed-01 ~0.74; second ticket finds the stored memory</li>
         <li><span class="check">&#10003;</span> 12 seeded demo resolutions, labelled &ldquo;Demo data&rdquo;; repo public</li>
         <li><span class="check">&#10003;</span> One real tester resolved from memory in under one minute (match 0.66, 6.8 minutes saved)</li>
@@ -408,7 +408,7 @@
 <!-- ============ APPENDIX A4 : NOT MEASURED YET ============ -->
 <section class="slide">
   <div class="kicker">Appendix A4 &middot; Not measured yet</div>
-  <h1>The 9 numbers we do not have yet, and <span class="accent">what fills each one</span>.</h1>
+  <h1>The 8 numbers we do not have yet, and <span class="accent">what fills each one</span>.</h1>
   <ul class="dense">
     <li><b>Measured handle-time fall</b> on a real support team: fill with the first pilot team&rsquo;s before / after average handle time.</li>
     <li><b>First-contact resolution change</b> on a real support team: fill with the first pilot team&rsquo;s before / after first-contact resolution.</li>
@@ -416,7 +416,6 @@
     <li><b>HackerEarth challenge page visitor count</b> for ContextCon 2027: fill if HackerEarth publishes it.</li>
     <li><b>Share of help desk spend</b> held by teams under 50 agents, from a sourced report: the 15% SAM share is our assumption.</li>
     <li><b>Small SaaS companies with a 3-10 agent support team, by region</b>: the 50,000-team figure derives from a 604,880-company count.</li>
-    <li><b>Meko Standard plan limits beyond the free tier</b>: fill with the published limits. <span class="check">Resolved in the pitch: Free one-time, Standard $25 / mo, limits reset monthly.</span></li>
     <li><b>Tickets per agent per month</b> for a 3-10 agent SaaS team: the 100-ticket estimate derives from HDI workload data, adjusted down.</li>
     <li><b>Free-to-paid conversion rate</b> for per-seat SaaS at $19: the 10-of-100 target is our target, not a benchmark.</li>
   </ul>
@@ -433,7 +432,7 @@
     <li><b>How does it scale?</b> One datapack per team, so each team&rsquo;s memory is separate by design. The backend is a thin adapter: one module talks to Meko. No model dependency; Meko is open source under Apache 2.0, so self-hosted Meko is a fallback.</li>
     <li><b>How do you make money?</b> Three tiers, anchored to sourced prices. Free $0, Desk $19 / agent / mo, Team $45 / agent / mo. No per-resolution fee: charging per resolution would tax the value memory creates.</li>
     <li><b>What if Zendesk copies the trace?</b> It can, and that is the top threat. Our defense: ship first, win the Meko-native story, and stay cheap enough that a Zendesk customer keeps us as a sidecar beside its helpdesk.</li>
-    <li><b>Is the demo real?</b> Yes. The 12 seeded resolutions are labelled demo data, the search runs live against real Meko, metrics are computed from the session log, and QA records <code>npm test</code> 74 pass (1 skip) and Playwright 22/22.</li>
+    <li><b>Is the demo real?</b> Yes. The 12 seeded resolutions are labelled demo data, the search runs live against real Meko, metrics are computed from the session log, and QA records <code>npm test</code> 74 pass (1 skip), Playwright mock QA 61/61, and a live read-only pass.</li>
   </ul>
   <div class="foot"><span class="brand">already-solved</span><span>Appendix A5 &middot; 17 / 17</span></div>
 </section>

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Delete every DECK-SHOT-* test memory the deck screenshot runs stored, then
-# verify the datapack is back to its 12 seeds. Discovery is by marker text
+# verify the datapack is back to the expected hosted baseline. Discovery is by marker text
 # in the memories list, so cleanup works even when a screenshot run died
 # midway and never wrote run-ids.json.
 #
@@ -17,10 +17,14 @@
 #
 # Usage: MEKO_API_KEY=<key> ./scripts/deck-cleanup.sh [baseUrl]
 #   The key is used ONLY for the MCP calls and is never printed.
-# Exits non-zero if any marker memory survives or memoryCount != 12.
+# Exits non-zero if any marker memory survives or counts differ from
+# EXPECTED_MEMORY_COUNT and EXPECTED_VISIBLE_TOTAL. Defaults match the
+# hosted baseline: 13 visible resolutions including tester evidence.
 set -u
 BASE="${1:-https://already-solved.netlify.app}"
 DATAPACK_ID="${MEKO_DATAPACK_ID:-c98ebdf5-cb4d-48e3-983f-1c247f223395}"
+EXPECTED_MEMORY_COUNT="${EXPECTED_MEMORY_COUNT:-13}"
+EXPECTED_VISIBLE_TOTAL="${EXPECTED_VISIBLE_TOTAL:-13}"
 
 fail() { echo "DECK CLEANUP FAILED: $1" >&2; exit 1; }
 
@@ -81,6 +85,6 @@ HEALTH_AFTER="$(curl -s -m 20 "$BASE/api/health")"
 COUNT_AFTER="$(printf '%s' "$HEALTH_AFTER" | jq -r '.memoryCount')"
 TOTAL_AFTER="$(printf '%s' "$MEM_AFTER" | jq -r '.total')"
 echo "after cleanup: total=$TOTAL_AFTER memoryCount=$COUNT_AFTER"
-[ "$COUNT_AFTER" = "12" ] || fail "memoryCount is $COUNT_AFTER, expected 12."
-[ "$TOTAL_AFTER" = "12" ] || fail "memories total is $TOTAL_AFTER, expected 12."
-echo "DECK CLEANUP: PASS (datapack back to 12 seeds)"
+[ "$COUNT_AFTER" = "$EXPECTED_MEMORY_COUNT" ] || fail "memoryCount is $COUNT_AFTER, expected $EXPECTED_MEMORY_COUNT."
+[ "$TOTAL_AFTER" = "$EXPECTED_VISIBLE_TOTAL" ] || fail "memories total is $TOTAL_AFTER, expected $EXPECTED_VISIBLE_TOTAL."
+echo "DECK CLEANUP: PASS (marker memories gone, hosted baseline preserved)"

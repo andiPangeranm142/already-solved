@@ -1,5 +1,7 @@
-# Conflict detection — already-solved
+# Conflict detection, already-solved
 
+
+> Current status note: current verification is npm test 74 pass, 0 fail, 1 skip, plus Playwright mock QA 61/61. Detection considers five shown stored resolutions after filtering auto-notes from a wider candidate set.
 Added 6 Dec 2026 (push 9.5, step 3). Two agents share one datapack, so
 two agents can store different fixes for the same issue. The desk used
 to silently take the highest relevance score. Now it surfaces the
@@ -68,7 +70,7 @@ memory changes the id, so it surfaces as a new group.
 current ticket. Meko returns the top 5 matches for any query, and
 unrelated memories routinely score 0.29-0.37 (the seed band), so
 before this gate two disagreeing memories for one issue appeared as
-a conflict panel on every ticket once they were in the top 5 —
+a conflict panel on every ticket once they were in the top 5,
 including tickets about something else entirely. A group is shown
 only when its best member score clears both bars:
 
@@ -92,9 +94,9 @@ datapack (the same texts as the threshold table above):
 |---|---|---|---|---|---|
 | SSO login loops (relevant) | SSO B (0.84) | 0.43 | 0.84 | 0.84 | Shown |
 | Safari checkout (unrelated) | seed-01 (0.75) | 0.32 | 0.33 | 0.33 | Hidden |
-| Invoice tax (unrelated) | Report totals (0.42) | not in top 5 | not in top 5 | — | None (no group) |
-| Refund email (unrelated) | Report totals (0.53) | not in top 5 | not in top 5 | — | None (no group) |
-| Password reset (unrelated) | Password reset (0.61) | not in top 5 | 0.37 | — | None (only one member) |
+| Invoice tax (unrelated) | Report totals (0.42) | not in top 5 | not in top 5 |, | None (no group) |
+| Refund email (unrelated) | Report totals (0.53) | not in top 5 | not in top 5 |, | None (no group) |
+| Password reset (unrelated) | Password reset (0.61) | not in top 5 | 0.37 |, | None (only one member) |
 
 The two bars were chosen because each covers the other's blind spot:
 the absolute bar blocks a group on a weak search where everything
@@ -141,7 +143,7 @@ and the demo data is deliberately out of it.
 
 Applying a fix from the match list without using the panel does not
 close the group: the disagreement is still on record until someone
-decides it. That is deliberate — a silent apply is what this feature
+decides it. That is deliberate, a silent apply is what this feature
 exists to prevent.
 
 ## Deliberately not changed
@@ -168,8 +170,8 @@ exists to prevent.
   case is a known miss, and the desk falls back to its old behaviour
   (top score wins) when no group is found.
 - **It only sees what the search returns.** Conflict detection runs
-  over the top 5 search matches. A disagreeing fix ranked 6th or
-  lower is invisible to it.
+  over the five stored resolutions shown after filtering auto-notes from
+  a wider candidate set. A disagreeing fix outside those five is invisible to it.
 - **The relevance gate can hide a real conflict.** When a ticket
   matches the disagreeing fixes only weakly (best member below 0.5,
   or below 0.6x an unrelated top match), the panel does not appear
@@ -183,20 +185,8 @@ exists to prevent.
 
 ## Verification
 
-- `npm test`: 48 pass, 0 fail, 1 skipped (14 conflict tests in
-  [tests/conflicts.test.js](../tests/conflicts.test.js): rule units
-  with the measured examples, grouping cases, the relevance gate
-  (measured true positive shows, false positive hides, both bars'
-  boundaries, null scores hide, and the mock flow where an unrelated
-  ticket hides the group while the SSO ticket shows it), the full mock
-  flow Raka-stores-A / Maya-stores-B / third-ticket-picks-B, the dismiss
-  flow, endpoint validation, and frontend markers).
-- Playwright (`npm run qa`): 22/22, 0 console errors, including the
-  conflict panel render path (the flow itself is mock-tested; the
-  Playwright run covers the ticket detail the panel lives in). The
-  relevance gate touches no UI code, so no new Playwright case was
-  needed: the panel renders whatever `conflicts` the API returns, and
-  the gate only changes which groups the API returns.
+- Current suite: `npm test` 74 pass, 0 fail, 1 skip, including conflict rule, grouping, relevance gate, mock flow, dismiss flow, endpoint validation, and frontend marker tests.
+- Playwright mock QA (`npm run qa`): 61/61, including the ticket detail surface where the conflict panel renders. The conflict flow itself is also mock-tested in the unit suite.
 - Live proof: [scripts/live-conflict-e2e.sh](../scripts/live-conflict-e2e.sh)
   (curl-based): Raka and Maya store disagreeing fixes for one fresh
   issue, a third ticket's search surfaces one conflict group, picking
@@ -204,6 +194,5 @@ exists to prevent.
   unrelated Safari-checkout ticket searched while both SSO memories
   are still in the datapack shows no conflict panel (the key
   false-positive assertion, with both SSO memories verified present
-  in its matches), the regression search still finds seed-01 at ~0.75,
-  and both test memories are deleted afterwards so the datapack returns
-  to 12 seeds.
+  in its matches), and both marker test memories are deleted afterwards.
+  Seeds and genuine tester evidence are never cleanup targets.

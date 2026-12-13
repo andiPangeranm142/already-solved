@@ -12,15 +12,14 @@
 //      seed-01 match card, decision-trace viewport.
 //   2. Apply seed-01 + resolve (retry with a fresh ticket if the resolve
 //      lands on a Netlify instance that never saw the ticket — the live
-//      demo's per-instance /tmp store splits across warm instances under
-//      concurrency, proven 6 Dec 2026) -> dashboard viewport.
+//      demo's shared Netlify Blobs store) -> dashboard viewport.
 //   3. Conflict panel: opens the third ticket staged by
 //      scripts/deck-stage-conflict.sh (conflict-ids.json), with page-reload
 //      retries until the ticket's queue fetch lands on the staging
 //      instance. The panel stays open (no resolve/dismiss/promote).
 // Nothing is promoted. The Safari resolution stored here is deleted by
 // scripts/deck-cleanup.sh afterwards, along with the staged conflict
-// memories; the datapack must return to 12 seeds.
+// memories; seeds and tester evidence must remain.
 //
 // Usage: node scripts/deck-shoot-figures.js
 // Viewports land in docs/screenshots/raw/vp-*.png, boxes in
@@ -32,6 +31,7 @@ const path = require('path');
 const net = require('net');
 const dns = require('dns').promises;
 
+if (process.env.ALLOW_LIVE_DECK_STAGE !== '1') { console.error('Refusing live deck capture. Set ALLOW_LIVE_DECK_STAGE=1 only after a state preflight that preserves tester evidence.'); process.exit(2); }
 const BASE = 'https://already-solved.netlify.app';
 const OUT = path.join(__dirname, '..', 'docs', 'screenshots', 'raw');
 const IDS = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'docs', 'screenshots', 'conflict-ids.json'), 'utf8'));

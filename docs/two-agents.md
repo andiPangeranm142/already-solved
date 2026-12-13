@@ -1,6 +1,8 @@
 # Two agents, one shared datapack - already-solved
 
-Added 5 Dec 2026 (push 9.5, step 2). The desk runs two agents who share
+
+> Current status note: live cross-agent proof has run against the deployed desk: Maya found the fix Raka stored and the trace recorded cross-agent reuse. Current proof is in README Verified numbers.
+Added 5 Dec 2026 (recorded design note). The desk runs two agents who share
 one Meko datapack. This note records the design, the demo flow, and the
 things deliberately not changed.
 
@@ -40,7 +42,7 @@ the Meko memory metadata:
 The same fields land on the ticket (`ticket.resolution.agentId`,
 `ticket.resolution.agentName`) and on the session log entry, and the
 resolve trace step names the agent ("Resolution stored in Meko as a
-new memory by Maya ...").
+new memory by Maya...").
 
 Seed memories and memories stored before agents existed carry no agent
 fields. They read as unattributed, never misattributed: the UI shows no
@@ -99,10 +101,7 @@ renders what the server says; it never guesses attribution.
 5. Point at the trace: the `cross-agent-reuse` step names Raka and
    Maya. Say the line: one team, one memory, the fix outlives the
    agent who found it.
-6. Do not resolve Maya's ticket on stage unless the demo needs the
-   dashboard to move; resolving stores a second memory. If it is
-   resolved, delete that test memory afterwards and verify it is gone
-   by re-listing, so the datapack returns to 12 seeds + PROBE4.
+6. Do not resolve Maya's ticket on stage unless the demo needs the dashboard to move. If a staged test resolution is stored, delete only that marker memory afterwards and verify it is gone by re-listing. Seeds and the genuine tester resolution stay.
 
 The scripted version of this flow is
 [scripts/live-cross-agent-e2e.sh](../scripts/live-cross-agent-e2e.sh)
@@ -110,18 +109,11 @@ The scripted version of this flow is
 see README Honest limits). The mock version is
 [tests/agents.test.js](../tests/agents.test.js).
 
-## Verification (5 Dec 2026)
+## Verification record
 
-- `npm test`: 28 pass, 0 fail, 1 skipped (the live happy path, which
-  needs a working local path to Meko; see README Honest limits).
+- Historical agent run: the agent tests passed on the mock. Current suite proof is in README Verified numbers.
   The 4 new agent tests cover the agent list, the agentId default and
   fallback, the per-agent queue filter, the full cross-agent flow on
   the mock (Raka stores, Maya finds, applies, stores as Maya), and
   the switcher UI.
-- Live cross-agent E2E against the Netlify deployment: PENDING at
-  commit time (5 Dec 2026). The deploy from this VM was blocked by the
-  session egress policy (see README Honest limits): `git push` dies
-  mid-transfer and `POST /api/v1/sites/:id/deploys` is policy-denied,
-  so the new code is committed locally but not live yet. After the
-  deploy, run `scripts/live-cross-agent-e2e.sh` and record the result
-  here and in `docs/rehearsal.md`.
+- Live cross-agent E2E against the Netlify deployment: passed in recorded live runs on 5 Dec and 8 Dec 2026. Maya found the fix Raka stored, the match showed cross-agent reuse, and the trace recorded the reuse. Test memories were cleaned by marker and verified gone. Seeds and later tester evidence were not cleanup targets.

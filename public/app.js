@@ -84,13 +84,19 @@ function clearBusy(key, button, successLabel, success) {
   const btn = button;
   state.busy[key] = false;
   if (!btn) return;
-  btn.disabled = false;
+  const resolvedLocked = state.selectedTicket && state.selectedTicket.status === 'resolved'
+    && ['resolveBtn', 'searchBtn', 'sendReplyBtn', 'saveDraftBtn'].includes(btn.id);
+  btn.disabled = !!resolvedLocked;
   if (successLabel) {
     btn.textContent = successLabel;
     btn.classList.add(success === false ? 'btn-error' : 'btn-success');
     setTimeout(() => {
       btn.textContent = btn.dataset.label || '';
       btn.classList.remove('btn-success', 'btn-error');
+      if (state.selectedTicket && state.selectedTicket.status === 'resolved'
+        && ['resolveBtn', 'searchBtn', 'sendReplyBtn', 'saveDraftBtn'].includes(btn.id)) {
+        btn.disabled = true;
+      }
     }, 2000);
   } else {
     btn.textContent = btn.dataset.label || '';
@@ -647,9 +653,11 @@ async function refreshConversationLog() {
     const messages = await fetchConversationMessages(t.id);
     if (messages.length > 0) {
       renderConversationLog(messages, false);
-    } else {
+    } else if (t.replySent) {
       renderConversationLog([], true);
       scheduleConversationPoll(t.id);
+    } else {
+      renderConversationLog([], false);
     }
   } catch (err) {
     renderConversationError(err);
@@ -669,9 +677,11 @@ async function toggleConversationLog() {
     const messages = await fetchConversationMessages(t.id);
     if (messages.length > 0) {
       renderConversationLog(messages, false);
-    } else {
+    } else if (t.replySent) {
       renderConversationLog([], true);
       scheduleConversationPoll(t.id);
+    } else {
+      renderConversationLog([], false);
     }
     btn.textContent = 'Hide conversation log';
   } catch (err) {
@@ -739,6 +749,7 @@ async function loadMemories(forceRefresh) {
     const data = await api('/api/memories' + (forceRefresh ? '?refresh=1' : ''));
     state.memoriesDirty = false;
     state.memories = data.memories || [];
+    state.memoriesTruncated = !!data.truncated;
     renderMemories();
     const total = data.rawTotal != null ? data.rawTotal : data.total;
     $('memoryCount').textContent = total + (total === 1 ? ' memory' : ' memories');
@@ -753,7 +764,10 @@ function renderMemories() {
     box.innerHTML = '<p class="matches-empty">No memories yet. Resolve your first ticket and it will be stored here with its trace, ready for the next time this issue comes back.</p>';
     return;
   }
-  box.innerHTML = state.memories.map((m) => {
+  const truncationNote = state.memoriesTruncated
+    ? '<p class="list-error">Only the first page of stored resolutions is shown. The datapack has more records than this demo list loads.</p>'
+    : '';
+  box.innerHTML = truncationNote + state.memories.map((m) => {
     const demo = m.metadata && m.metadata.demo;
     const storedBy = m.storedByAgent;
     return '<article class="memory-item">' +

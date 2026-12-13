@@ -40,9 +40,9 @@ NOTE: Judging weights are Use of Meko 30 percent, Impact and usefulness 25 perce
 
 ## 3. Demo - the center of the pitch
 
-CUE: Before the pitch, start the app with one command (`npm start`), one environment variable (`MEKO_API_KEY`), and the 12 seeded demo memories already in Meko. Check the queue loads. Do not open a terminal on stage. Do not show a login screen, a loading spinner, or code.
+CUE: Before the pitch, open the hosted demo at https://already-solved.netlify.app. It already holds 12 labelled demo resolutions plus one genuine tester resolution, 13 visible stored resolutions in total. Check the queue loads and read the dashboard baseline before speaking. Do not open a terminal on stage. Do not show a login screen, a loading spinner, or code. Local fallback is one command, `npm start`, with one required environment variable, `MEKO_API_KEY`.
 
-CUE: The demo below is only what the recorded QA proves works: the current suite is `npm test` 74 pass, 0 fail, 1 skip; the live end-to-end run passed against real Meko; Playwright passed 22 of 22 checks with 0 console errors on desktop and 390 px mobile.
+CUE: The demo below is only what the recorded QA proves works: the current suite is `npm test` 74 pass, 0 fail, 1 skip; the live end-to-end run passed against real Meko; Playwright mock QA passed 61 of 61 checks on desktop and 390 px mobile, with 0 app console errors outside injected error states. A live read-only pass rendered the hosted desk with GET requests only.
 
 ### Beat 1 - A repeat ticket arrives (queue screen, about 15 sec)
 
@@ -54,13 +54,13 @@ CUE: The team solved this a month ago. The question, left hanging for the room, 
 
 ### Beat 2 - Memory search finds the past fix (ticket detail, about 25 sec)
 
-SAY: "I open the ticket, and the desk searches Meko shared memory. It finds 5 matches. The top match is seed-01, the Safari checkout fix."
+SAY: "I open the ticket, and the desk searches Meko shared memory. It finds five stored fixes. The top match is the Safari checkout fix already stored by the team."
 
-CUE: Click Search, or show the search results already on screen. Point at the relevance score next to seed-01. Read it aloud, slowly, then read the next-best score. Read what is on screen. Do not quote a number from memory. Do not round the top score to "a perfect match". Read the score as it stands: a strong match.
+CUE: Click Search, or show the search results already on screen. Point at the relevance score next to the top stored fix and name that fix exactly as shown. The tester resolution can match this ticket, so do not assume seed-01 is first. Read it aloud, slowly, then read the next-best score. Read what is on screen. Do not quote a number from memory. Do not round the top score to "a perfect match". Read the score as it stands: a strong match.
 
 SAY: "That gap is the point: this was not an answer from a help article, it was a resolution the team itself stored."
 
-NOTE: Live-read rule, 29 Nov 2026: the two scores are read from the screen, never quoted from memory. A live run can differ from any rehearsal run, and an orphan memory once outranked seed-01 (see rehearsal.md §1). Expected range on a clean datapack, from every run so far: top score about 0.74 (observed 0.73-0.75) and next best about 0.33 (observed 0.32-0.35), with 5 matches. Exact figures for questions: Phase 9 live re-verification seed-01 0.7365, next best 0.3255; `npm test` live happy path seed-01 0.7470.
+NOTE: Live-read rule, 29 Nov 2026: the two scores are read from the screen, never quoted from memory. A live run can differ from any rehearsal run, and an orphan memory once outranked seed-01 (see rehearsal.md §1). Recorded seed-01 scores were about 0.73 to 0.75, with next best about 0.32 to 0.35. On the hosted desk, name the top stored fix exactly as shown because the tester resolution can also match.
 
 ### Beat 3 - Read the trace, apply the fix, adapt the draft (ticket detail, about 25 sec)
 
@@ -80,7 +80,7 @@ SAY: "I mark it resolved and store it back into Meko, with its full trace. The n
 
 CUE: Click "Mark resolved and store". Then open the dashboard. Point at each number as you read it.
 
-SAY: "The dashboard moves from 0 to 1 resolved, reuse rate 100 percent."
+SAY: "The dashboard moves from the resolved count already on screen to one more. Read the reuse rate from the screen."
 
 CUE: Point at minutes saved. Read the number on screen aloud, slowly. Read what is on screen. Do not quote 7 from memory. A fast run shows close to 7; a slower run, like the video's 1.7-minute handle, shows less.
 
@@ -92,11 +92,11 @@ NOTE: Live-read rule, 29 Nov 2026: minutes saved is read from the dashboard, nev
 
 SAY: "Now watch the loop close. I open a second identical ticket. It finds the memory we just stored."
 
-CUE: Open the second identical ticket. Show that the new memory appears in the search results. This is the proof the store-back step worked. In the Phase 9 live run, the second identical ticket found the new memory, with 5 matches.
+CUE: Open the second identical ticket. Show that the new memory appears in the search results. This is the proof the store-back step worked. In recorded live runs, the second identical ticket found the new memory among five shown resolutions.
 
-CUE: Pause here. The point is made without words: a repeat ticket starts from the fix that worked, the trace shows why, and the dashboard shows whether it keeps working. Then close the demo. Do not open the Memories list unless a judge asks. If asked, the list shows the 12 seeded resolutions plus the new one. One promoted probe memory from adapter testing is hidden from that list by design and never appears in search results.
+CUE: Pause here. The point is made without words: a repeat ticket starts from the fix that worked, the trace shows why, and the dashboard shows whether it keeps working. Then close the demo. Do not open the Memories list unless a judge asks. If asked, the list shows the 12 seeded resolutions, the tester resolution, and any new resolution stored during the demo. One promoted probe memory from adapter testing is hidden from that list by design and never appears in search results.
 
-NOTE: Meko is the only store for memories. The backend is a thin Node server that speaks MCP directly over HTTPS with `fetch`, JSON-RPC, no MCP SDK. Meko MCP version 3.2.4, 57 tools, verified by the live spike on 29 Nov 2026. The key stays server-side in an environment variable and is never committed.
+NOTE: Meko is the only store for memories. The backend is a thin Node server that speaks MCP directly over HTTPS with `fetch`, JSON-RPC, no MCP SDK. Meko MCP, 57 tools, verified by the live spike on 29 Nov 2026. The key stays server-side in an environment variable and is never committed.
 
 ## 4. Market
 
@@ -151,7 +151,7 @@ NOTE: Total prizes are 10,000 dollars in cash: Grand 4,000, Runner-up 2,500, Sec
 - How does it scale? One datapack per team, so each team's memory is separate by design. The backend is a thin adapter: one module talks to Meko, so a Meko change is a config change, not a rewrite. There is no model dependency in the product, and Meko is open source under Apache 2.0, so self-hosted Meko is a fallback.
 - How do you make money? Three tiers, anchored to sourced prices. Free is 0 dollars: 1 agent, 1 datapack, 100 stored memories. Desk is 19 dollars per agent per month, billed annually (23 dollars monthly): up to 10 agents, unlimited memories. Team is 45 dollars per agent per month, billed annually (54 dollars monthly): 11 to 50 agents, audit export and admin controls. No per-resolution fee: charging per resolution would tax the value memory creates.
 - What if Zendesk copies the trace? It can, and that is the top threat. Our defense is to ship first, win the Meko-native story, and stay cheap enough that a Zendesk customer keeps us as a sidecar beside its helpdesk instead of waiting for the bundle.
-- Is the demo real? Yes. The 12 seeded resolutions are labelled demo data, the search runs live against real Meko, the metrics are computed from the session log, and QA records `npm test` 74 pass, 0 fail, 1 skip, a live end-to-end pass, and Playwright 22 of 22. One real tester also resolved a genuine Safari checkout ticket from memory in under one minute, best match 0.66, with 6.8 minutes saved. That is one tester, not a team pilot.
+- Is the demo real? Yes. The 12 seeded resolutions are labelled demo data, the search runs live against real Meko, the metrics are computed from the session log, and QA records `npm test` 74 pass, 0 fail, 1 skip, a live end-to-end pass, and Playwright mock QA 61 of 61. One real tester also resolved a genuine Safari checkout ticket from memory in under one minute, best match 0.66, with 6.8 minutes saved. That is one tester, not a team pilot.
 
 ## Not measured yet
 
@@ -161,7 +161,7 @@ NOTE: Total prizes are 10,000 dollars in cash: Grand 4,000, Runner-up 2,500, Sec
 - HackerEarth challenge page visitor count for ContextCon 2027: not published yet. Fill after Demo Day if HackerEarth publishes it.
 - Share of help desk spend held by teams under 50 agents, from a sourced report: the 15 percent used for the SAM is our assumption. Fill with a sourced share if a report publishes one.
 - Number of small SaaS companies with a 3 to 10 agent support team, by region, from a sourced count: the 50,000-team bottom-up figure is derived from a 604,880-company count of customer-experience technology users. Fill with a direct count if one is found.
-- Meko plan limits, read 29 Nov 2026 from the Meko pricing page (mekodata.ai/pricing) and usage quotas (docs.mekodata.ai/reference/mcp-server/#usage-quotas): Standard is $25/month; its limits apply per calendar month and reset on the 1st: 50 datapacks, 5 GB knowledge storage, 10,000 conversation turns, 30,000 memory adds, 5,000 memory searches, 5,000 knowledge base searches, 50M Workbench tokens, 50 MB max file. Free limits are one-time for the life of the account: 10 datapacks, 100 MB, 1,000 turns, 10,000 adds, 1,000 memory searches, 1,000 knowledge base searches, 10M Workbench tokens, 5 MB max file.
+- Meko plan limits are answered in README and in the objection answer above. They are not counted as unmeasured.
 - Tickets per agent per month for a 3 to 10 agent SaaS team, from a sourced benchmark: the 100-tickets-per-agent estimate is derived from HDI workload data and adjusted down. Fill with a direct benchmark.
 - Free-to-paid conversion rate for per-seat SaaS at the 19-dollar price point, from a sourced benchmark: the 10-of-100 target is our target, not a benchmark. Fill with a sourced rate.
 
@@ -169,8 +169,8 @@ NOTE: Total prizes are 10,000 dollars in cash: Grand 4,000, Runner-up 2,500, Sec
 
 - Contest facts and judging weights: ContextCon 2027, YugabyteDB via HackerEarth, https://www.hackerearth.com/lp/challenges/contextcon
 - Market size: Future Market Insights, via OpenPR, 19 Nov 2026, https://www.openpr.com/news/4694564/top-players-in-the-help-desk-software-market-fmi-forecasts-usd
-- Support benchmarks: Zendesk CX Trends 2026 and DXA/CMP 2026, via https://doitify.com/planning/kpi-examples-customer-support/ ; MetricNet 2025, via https://www.employee-monitoring.net/blog/customer-support-team-monitoring
+- Support benchmarks: Zendesk CX Trends 2026 and DXA/CMP 2026, via https://doitify.com/planning/kpi-examples-customer-support/; MetricNet 2025, via https://www.employee-monitoring.net/blog/customer-support-team-monitoring
 - Competitor prices read 29 Nov 2026 (Zendesk, Intercom, Freshdesk, Help Scout, Sierra, Decagon, Forethought).
 - Sierra funding: 1.75 billion dollar Series F, 23 Nov 2026, at a 30 billion dollar valuation, via TechCrunch and sierra.ai.
-- Meko free tier and Standard price: https://docs.mekodata.ai/use-meko/datapacks/ ; Meko open source: https://docs.mekodata.ai/llms-full.txt
-- Demo proof: docs/qa-report.md records the live end-to-end pass and Playwright 22 of 22. The current suite is `npm test` 74 pass, 0 fail, 1 skip.
+- Meko free tier and Standard price: https://docs.mekodata.ai/use-meko/datapacks/; Meko open source: https://docs.mekodata.ai/llms-full.txt
+- Demo proof: README records the live end-to-end evidence, Playwright mock QA 61 of 61, and the live read-only pass. The current suite is `npm test` 74 pass, 0 fail, 1 skip.

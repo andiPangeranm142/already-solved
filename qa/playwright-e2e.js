@@ -1,4 +1,4 @@
-// Playwright end-to-end QA — already-solved
+// Playwright live end-to-end QA, already-solved
 // Desktop (1280px) + mobile (390px) against the real server and live Meko.
 // Checks: full UI flow (seed -> new ticket -> search -> apply -> send ->
 // resolve -> dashboard moves), conversation-log polling + Refresh (F1),
@@ -40,7 +40,7 @@ const MARKER = 'QA-E2E-' + Date.now();
 const failures = [];
 const consoleErrors = [];
 function check(name, ok, detail) {
-  console.log((ok ? 'PASS' : 'FAIL') + '  ' + name + (detail ? ' — ' + detail : ''));
+  console.log((ok ? 'PASS' : 'FAIL') + '  ' + name + (detail ? ': ' + detail : ''));
   if (!ok) failures.push(name + (detail ? ': ' + detail : ''));
 }
 
@@ -127,7 +127,9 @@ async function main() {
     process.exit(1);
   }
   fs.mkdirSync(SHOTS, { recursive: true });
-  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'already-solved-qa-'));
+  const tmpRoot = process.env.TMPDIR || os.tmpdir();
+  fs.mkdirSync(tmpRoot, { recursive: true });
+  const dataDir = fs.mkdtempSync(path.join(tmpRoot, 'already-solved-qa-'));
 
   // Start the app server.
   const serverProc = spawn('node', ['server/index.js'], {
@@ -257,8 +259,9 @@ async function main() {
     await page.screenshot({ path: path.join(SHOTS, 'desktop-dashboard.png') });
 
     // Memories list shows the new resolution (first visit: cold cache,
-    // slow Meko enrichment). F2: the undeletable PROBE4 probe memory
-    // must NOT appear; the 12 seeds + the new resolution must.
+    // slow Meko enrichment). The undeletable PROBE4 probe memory must
+    // NOT appear. The hosted datapack also keeps the genuine tester
+    // resolution, so the count is checked as a floor, not an exact total.
     const memFirstStart = Date.now();
     await page.click('[data-view="memories"]');
     await page.waitForSelector('.memory-item', { timeout: 30000 });
@@ -267,7 +270,7 @@ async function main() {
     const memoryItems = await page.locator('.memory-item').count();
     check('desktop: memories list renders stored resolutions', /Checkout button/.test(memoriesText || ''));
     check('desktop: memories list hides the PROBE4 probe memory (F2)', !/PROBE4/.test(memoriesText || ''), 'items=' + memoryItems);
-    check('desktop: memories list still shows the 12 demo seeds + new resolution (F2)', memoryItems >= 13, 'items=' + memoryItems);
+    check('desktop: memories list shows seeds, tester resolution, and new test resolution', memoryItems >= 14, 'items=' + memoryItems);
     await page.screenshot({ path: path.join(SHOTS, 'desktop-memories.png') });
     console.log('F5 timing: first memories visit took ' + (memFirstMs / 1000).toFixed(1) + 's (cold cache)');
 
@@ -294,8 +297,8 @@ async function main() {
     const ticketsRes = await fetch(BASE + '/api/tickets');
     const tickets = (await ticketsRes.json()).tickets || [];
     const testTicket = tickets.find((t) => t.title.includes('Checkout button') && t.resolution && t.resolution.memoryId);
-    storedMemoryId = testTicket ? testTicket.resolution.memoryId : null;
-    testConversationId = testTicket ? testTicket.conversationId : null;
+    storedMemoryId = (testTicket && testTicket.resolution.memoryId) || storedMemoryId;
+    testConversationId = (testTicket && testTicket.conversationId) || testConversationId;
     check('desktop: test resolution memory id captured for cleanup', Boolean(storedMemoryId), storedMemoryId || 'none');
     await context.close();
 
@@ -323,9 +326,9 @@ async function main() {
     await mPage.screenshot({ path: path.join(SHOTS, 'mobile-dashboard.png') });
     await mContext.close();
   } finally {
-    // Cleanup: delete the test-only resolution memory (verified gone by
-    // a re-list) and request deletion of the test conversation, so the
-    // datapack keeps only the 12 demo memories (plus real resolutions).
+    // Cleanup: delete only this run's marker memory (verified gone by
+    // a re-list) and request deletion of the test conversation. Seeds
+    // and the genuine tester resolution are never cleanup targets.
     // Meko also auto-extracts a short note from the sent reply turn; it
     // carries the run marker, so it is deleted too. conversation_delete
     // is NOT assumed to work: Meko keeps listing deleted conversations,

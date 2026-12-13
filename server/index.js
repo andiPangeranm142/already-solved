@@ -756,8 +756,8 @@ async function fetchMemoriesList() {
   // Enriched: get_all rows carry no metadata, so each row is read back
   // for its metadata (demo label, seed ticket, customer) and full text.
   const [regular, promoted] = await Promise.all([
-    meko.getAllMemoriesEnriched({ page: 1, pageSize: 50, promoted: false, conversationId }),
-    meko.getAllMemoriesEnriched({ page: 1, pageSize: 50, promoted: true, conversationId }),
+    meko.getAllMemoriesEnriched({ page: 1, pageSize: 100, promoted: false, conversationId }),
+    meko.getAllMemoriesEnriched({ page: 1, pageSize: 100, promoted: true, conversationId }),
   ]);
   const memories = [
     ...regular.memories.map((m) => ({ ...m, promoted: false, storedByAgent: storedByFromMetadata(m.metadata), trace: parseMemoryText(m.text) })),
@@ -770,7 +770,17 @@ async function fetchMemoriesList() {
     // Search already excludes promoted memories, so only the list needs
     // this rule.
     .filter((m) => m.trace && m.trace.fix);
-  return { memories, total: memories.length, rawTotal: regular.total + promoted.total, regularTotal: regular.total, promotedTotal: promoted.total };
+  return {
+    memories,
+    total: memories.length,
+    rawTotal: regular.total + promoted.total,
+    regularTotal: regular.total,
+    promotedTotal: promoted.total,
+    promotedResolutionTotal: memories.filter((m) => m.promoted).length,
+    loadedRegular: regular.memories.length,
+    loadedPromoted: promoted.memories.length,
+    truncated: regular.memories.length < regular.total || promoted.memories.length < promoted.total,
+  };
 }
 
 async function handleListMemories(forceRefresh) {
@@ -833,12 +843,15 @@ async function handleMetrics() {
   let mekoError = null;
   if (MEKO_CONFIGURED) {
     try {
-      const conversationId = await housekeepingConversation();
-      const [regular, promoted] = await Promise.all([
-        meko.getAllMemories({ page: 1, pageSize: 1, promoted: false, conversationId }),
-        meko.getAllMemories({ page: 1, pageSize: 1, promoted: true, conversationId }),
-      ]);
-      mekoCounts = { memories: regular.total, promotedMemories: promoted.total, totalMemories: regular.total + promoted.total };
+      const list = await handleListMemories(false);
+      mekoCounts = {
+        memories: list.total,
+        promotedMemories: list.promotedResolutionTotal,
+        totalMemories: list.rawTotal,
+        regularMemories: list.regularTotal,
+        promotedRecords: list.promotedTotal,
+        truncated: list.truncated,
+      };
     } catch (err) {
       mekoError = err instanceof MekoError
         ? { code: err.code, message: err.message, recovery: err.recovery }

@@ -5,19 +5,17 @@
 # the one conflict group. Stops BEFORE resolving the conflict: the panel
 # must stay open for the screenshot script (scripts/deck-shoot-conflict.js).
 #
-# Why curl, not the browser: the live demo runs on Netlify Functions with a
-# per-instance /tmp ticket store, and concurrent requests split across
-# warm instances with divergent stores (proven 6 Dec 2026: 20 concurrent
-# GET /api/tickets returned 1 ticket on 14 calls and 19 on 6). Sequential
-# curl from one client stays on one instance (live-conflict-e2e.sh passed
-# 3x this way). The browser UI fires concurrent requests, so it can hit a
-# "ticket does not exist" on resolve; curl staging avoids that entirely.
+# Ticket state now lives in shared Netlify Blobs. Sequential curl is still
+# used so staging order and cleanup ids stay deterministic. This script
+# writes live tickets and memories, so it refuses to run unless
+# ALLOW_LIVE_DECK_STAGE=1 is set after a state preflight.
 #
 # Usage: ./scripts/deck-stage-conflict.sh [baseUrl]
 # Writes docs/screenshots/conflict-ids.json (memory ids, ticket id, group
 # id, marker). The memories are deleted afterwards by scripts/deck-cleanup.sh.
 # Exits non-zero if the group does not form.
 set -u
+[ "${ALLOW_LIVE_DECK_STAGE:-}" = "1" ] || { echo "Refusing live deck staging. Set ALLOW_LIVE_DECK_STAGE=1 only after a state preflight that preserves tester evidence." >&2; exit 2; }
 BASE="${1:-https://already-solved.netlify.app}"
 OUT="$(dirname "$0")/../docs/screenshots/conflict-ids.json"
 MARKER="DECK-SHOT-$(date +%s)"

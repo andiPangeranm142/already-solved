@@ -1,11 +1,8 @@
 // Minimal dashboard re-shoot — already-solved, ContextCon step #4
-// Opens one Safari ticket, applies seed-01, resolves it, and captures the
-// dashboard viewport. Run after the instances have idled so a cold
-// instance (empty session log) serves the flow: one resolve from memory
-// then reads 100% reuse, matching the pitch's Beat 4 (0 to 1 resolved,
-// 100% reuse). If the serving instance already has a polluted log the
-// hero reads lower; the script prints the rate so the caller can retry
-// (up to 3 attempts) and keep the best viewport. The stored test memory
+// Opens one Safari ticket, applies the top stored fix, resolves it, and
+// captures the dashboard viewport. The hosted dashboard already holds
+// genuine tester evidence, so this script must never be used to recreate
+// an empty baseline. It prints the live rate exactly as shown. The stored test memory
 // is deleted afterwards by scripts/deck-cleanup.sh (marker in diagnosis).
 // Usage: node scripts/deck-shoot-dashboard.js
 // Saves docs/screenshots/raw/vp-dashboard.png (+ boxes.json dashboard entry).
@@ -17,6 +14,7 @@ const path = require('path');
 const net = require('net');
 const dns = require('dns').promises;
 
+if (process.env.ALLOW_LIVE_DECK_STAGE !== '1') { console.error('Refusing live deck capture. Set ALLOW_LIVE_DECK_STAGE=1 only after a state preflight that preserves tester evidence.'); process.exit(2); }
 const BASE = 'https://already-solved.netlify.app';
 const OUT = path.join(__dirname, '..', 'docs', 'screenshots', 'raw');
 const MARKER = 'DECK-SHOT-' + Date.now();

@@ -2,9 +2,7 @@
 // Reads docs/screenshots/conflict-ids.json (written by
 // scripts/deck-stage-conflict.sh) and opens the third ticket as Maya.
 // Retries page reloads because the live demo runs on Netlify Functions
-// with a per-instance /tmp ticket store: concurrent requests split across
-// warm instances with divergent stores (proven 6 Dec 2026), so a queue
-// fetch or a search can land on an instance that never saw the ticket.
+// with a shared Netlify Blobs ticket store. Retries remain only as a guard against transient network or cache timing.
 // Each reload re-fetches the queue; once the third ticket's row is visible
 // the detail usually follows on the same instance. Bounded retries; exits
 // non-zero if the panel never renders. Does not resolve, dismiss, or
@@ -18,6 +16,7 @@ const path = require('path');
 const net = require('net');
 const dns = require('dns').promises;
 
+if (process.env.ALLOW_LIVE_DECK_STAGE !== '1') { console.error('Refusing live deck capture. Set ALLOW_LIVE_DECK_STAGE=1 only after a state preflight that preserves tester evidence.'); process.exit(2); }
 const BASE = 'https://already-solved.netlify.app';
 const OUT = path.join(__dirname, '..', 'docs', 'screenshots', 'raw');
 const IDS = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'docs', 'screenshots', 'conflict-ids.json'), 'utf8'));
