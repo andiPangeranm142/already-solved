@@ -22,7 +22,7 @@ SAY: "Support teams solve the same issue twice. Then ten times. Then fifty times
 
 SAY: "The fix that worked last month lives in one agent's head. Or in a closed ticket nobody reopens. Or nowhere. Repeat contacts run 8.7 percent human-resolved and 11.3 percent AI-resolved within 7 days. Median handle time is about 7 minutes."
 
-CUE: Pause after "or nowhere" for one beat. Do not add a story about a team we have not talked to. We have no customer interviews yet, and no real-team handle-time result yet. See "Numbers to find" at the end.
+CUE: Pause after "or nowhere" for one beat. Do not add a story about a team we have not talked to. We have no customer interviews yet, and no real-team handle-time result yet. See "Not measured yet" at the end.
 
 NOTE: Top-quartile teams reach 74 percent first-contact resolution, from MetricNet 2025. Repeat-contact figures are from Zendesk CX Trends 2026 data, and median handle time from DXA and CMP 2026 data, both via doitify.com. The benchmarks are cross-industry, not SaaS-only. Say "about" and name the source when a judge asks.
 
@@ -36,13 +36,13 @@ SAY: "And for you, the judges: Use of Meko is 30 percent. Judge this on one ques
 
 CUE: Point at the screen, not at the judges, on the last line. Move straight to the queue. No slide break here.
 
-NOTE: Judging weights are Use of Meko 30 percent, Impact and usefulness 25 percent, Technical execution 20 percent, Innovation 15 percent, Presentation 10 percent. Source: ContextCon 2027 rules, copied in HACKATHON.md.
+NOTE: Judging weights are Use of Meko 30 percent, Impact and usefulness 25 percent, Technical execution 20 percent, Innovation 15 percent, Presentation 10 percent. Source: ContextCon 2027 rules on HackerEarth.
 
 ## 3. Demo - the center of the pitch
 
 CUE: Before the pitch, start the app with one command (`npm start`), one environment variable (`MEKO_API_KEY`), and the 12 seeded demo memories already in Meko. Check the queue loads. Do not open a terminal on stage. Do not show a login screen, a loading spinner, or code.
 
-CUE: The demo below is only what the recorded QA proves works: the current suite is `npm test` 72 pass, 0 fail, 1 skip; the live end-to-end run passed against real Meko; Playwright passed 22 of 22 checks with 0 console errors on desktop and 390 px mobile.
+CUE: The demo below is only what the recorded QA proves works: the current suite is `npm test` 74 pass, 0 fail, 1 skip; the live end-to-end run passed against real Meko; Playwright passed 22 of 22 checks with 0 console errors on desktop and 390 px mobile.
 
 ### Beat 1 - A repeat ticket arrives (queue screen, about 15 sec)
 
@@ -108,7 +108,7 @@ CUE: Do not present the SAM as the target. The SAM shows the category is large. 
 
 NOTE: Year 1 is 100 teams, or 136,800 dollars in ARR (Estimate: 100 times 1,368 dollars per team per year). The beachhead is precise: small SaaS support teams of 3 to 10 agents, on email tickets, with the same 20 to 40 issues coming back every week, and no dedicated AI budget.
 
-NOTE: First-100 plan, from business-model.md: 20 teams from Demo Day and the HackerEarth page, 50 from direct outreach to 30 small SaaS teams in the YugabyteDB community and HackerEarth lists, and 30 from repo and video traffic after Demo Day. All 100 start on the Free tier. Target: 10 of the 100 on the Desk tier within 90 days, about 1,140 dollars per month at the 6-agent beachhead average (Estimate: 10 teams times 6 agents times 19 dollars).
+NOTE: First-100 plan: 20 teams from Demo Day and the HackerEarth page, 50 from direct outreach to 30 small SaaS teams in the YugabyteDB community and HackerEarth lists, and 30 from repo and video traffic after Demo Day. All 100 start on the Free tier. Target: 10 of the 100 on the Desk tier within 90 days, about 1,140 dollars per month at the 6-agent beachhead average (Estimate: 10 teams times 6 agents times 19 dollars).
 
 ### Rivals, in one line each
 
@@ -140,7 +140,7 @@ SAY: "Try it on your own support inbox. Free tier, one command, your own datapac
 
 CUE: Stop. Do not add a closing slide after the tagline. Take questions.
 
-NOTE: Each roadmap item waits for its own trigger, listed in the Won't list in MVP.md: email ingestion when a real team connects an inbox; live chat widget when the desk serves a public-facing site; voice channel when an enterprise pilot asks for it; billing and subscriptions at the first paying customer; multi-workspace support at the second team onboarded. None of them is needed to prove the idea or to score on any judging criterion.
+NOTE: Each roadmap item waits for its own trigger: email ingestion when a real team connects an inbox; live chat widget when the desk serves a public-facing site; voice channel when an enterprise pilot asks for it; billing and subscriptions at the first paying customer; multi-workspace support at the second team onboarded. None of them is needed to prove the idea or to score on any judging criterion.
 
 NOTE: Total prizes are 10,000 dollars in cash: Grand 4,000, Runner-up 2,500, Second runner-up 1,500, Best use of shared memory 1,000, People's Choice 1,000. Submit deadline is 17 Jan 2027, 23:59 PT, which is 18 Jan 2027, 14:59 WIB. Judging is 18 to 24 Jan 2027. Winners are announced in Feb 2027; no official date is published yet.
 
@@ -151,27 +151,26 @@ NOTE: Total prizes are 10,000 dollars in cash: Grand 4,000, Runner-up 2,500, Sec
 - How does it scale? One datapack per team, so each team's memory is separate by design. The backend is a thin adapter: one module talks to Meko, so a Meko change is a config change, not a rewrite. There is no model dependency in the product, and Meko is open source under Apache 2.0, so self-hosted Meko is a fallback.
 - How do you make money? Three tiers, anchored to sourced prices. Free is 0 dollars: 1 agent, 1 datapack, 100 stored memories. Desk is 19 dollars per agent per month, billed annually (23 dollars monthly): up to 10 agents, unlimited memories. Team is 45 dollars per agent per month, billed annually (54 dollars monthly): 11 to 50 agents, audit export and admin controls. No per-resolution fee: charging per resolution would tax the value memory creates.
 - What if Zendesk copies the trace? It can, and that is the top threat. Our defense is to ship first, win the Meko-native story, and stay cheap enough that a Zendesk customer keeps us as a sidecar beside its helpdesk instead of waiting for the bundle.
-- Is the demo real? Yes. The 12 seeded resolutions are labelled demo data, the search runs live against real Meko, the metrics are computed from the session log, and QA records `npm test` 72 pass, 0 fail, 1 skip, a live end-to-end pass, and Playwright 22 of 22.
+- Is the demo real? Yes. The 12 seeded resolutions are labelled demo data, the search runs live against real Meko, the metrics are computed from the session log, and QA records `npm test` 74 pass, 0 fail, 1 skip, a live end-to-end pass, and Playwright 22 of 22. One real tester also resolved a genuine Safari checkout ticket from memory in under one minute, best match 0.66, with 6.8 minutes saved. That is one tester, not a team pilot.
 
-## Numbers to find
+## Not measured yet
 
-- [Measured handle-time fall on a real support team: no real team has used the product yet, so no measured fall exists. Fill with the first pilot team's before and after average handle time.]
-- [First-contact resolution change on a real support team: not yet measured. Fill with the first pilot team's before and after first-contact resolution.]
-- [Number of teams who try the Free tier after Demo Day: counted after Demo Day from signups. Fill with the signup count and its source.]
-- [HackerEarth challenge page visitor count for ContextCon 2027: not published yet. Fill after Demo Day if HackerEarth publishes it.]
-- [Share of help desk spend held by teams under 50 agents, from a sourced report: the 15 percent used for the SAM is our assumption. Fill with a sourced share if a report publishes one.]
-- [Number of small SaaS companies with a 3 to 10 agent support team, by region, from a sourced count: the 50,000-team bottom-up figure is derived from a 604,880-company count of customer-experience technology users. Fill with a direct count if one is found.]
-- [RESOLVED 29 Nov 2026, from the Meko pricing page (mekodata.ai/pricing) and usage quotas (docs.mekodata.ai/reference/mcp-server/#usage-quotas): Standard is $25/month; its limits apply per calendar month and reset on the 1st: 50 datapacks, 5 GB knowledge storage, 10,000 conversation turns, 30,000 memory adds, 5,000 memory searches, 5,000 knowledge base searches, 50M Workbench tokens, 50 MB max file. Free limits are one-time for the life of the account: 10 datapacks, 100 MB, 1,000 turns, 10,000 adds, 1,000 memory searches, 1,000 knowledge base searches, 10M Workbench tokens, 5 MB max file.]
-- [Tickets per agent per month for a 3 to 10 agent SaaS team, from a sourced benchmark: the 100-tickets-per-agent estimate in business-model.md is derived from HDI workload data and adjusted down. Fill with a direct benchmark.]
-- [Free-to-paid conversion rate for per-seat SaaS at the 19-dollar price point, from a sourced benchmark: the 10-of-100 target is our target, not a benchmark. Fill with a sourced rate.]
+- Measured handle-time fall on a real support team: no real team has used the product yet, so no measured fall exists. Fill with the first pilot team's before and after average handle time.
+- First-contact resolution change on a real support team: not yet measured. Fill with the first pilot team's before and after first-contact resolution.
+- Number of teams who try the Free tier after Demo Day: counted after Demo Day from signups. Fill with the signup count and its source.
+- HackerEarth challenge page visitor count for ContextCon 2027: not published yet. Fill after Demo Day if HackerEarth publishes it.
+- Share of help desk spend held by teams under 50 agents, from a sourced report: the 15 percent used for the SAM is our assumption. Fill with a sourced share if a report publishes one.
+- Number of small SaaS companies with a 3 to 10 agent support team, by region, from a sourced count: the 50,000-team bottom-up figure is derived from a 604,880-company count of customer-experience technology users. Fill with a direct count if one is found.
+- Meko plan limits, read 29 Nov 2026 from the Meko pricing page (mekodata.ai/pricing) and usage quotas (docs.mekodata.ai/reference/mcp-server/#usage-quotas): Standard is $25/month; its limits apply per calendar month and reset on the 1st: 50 datapacks, 5 GB knowledge storage, 10,000 conversation turns, 30,000 memory adds, 5,000 memory searches, 5,000 knowledge base searches, 50M Workbench tokens, 50 MB max file. Free limits are one-time for the life of the account: 10 datapacks, 100 MB, 1,000 turns, 10,000 adds, 1,000 memory searches, 1,000 knowledge base searches, 10M Workbench tokens, 5 MB max file.
+- Tickets per agent per month for a 3 to 10 agent SaaS team, from a sourced benchmark: the 100-tickets-per-agent estimate is derived from HDI workload data and adjusted down. Fill with a direct benchmark.
+- Free-to-paid conversion rate for per-seat SaaS at the 19-dollar price point, from a sourced benchmark: the 10-of-100 target is our target, not a benchmark. Fill with a sourced rate.
 
 ## Sources used in this pitch
 
-- Contest facts and judging weights: ContextCon 2027, YugabyteDB via HackerEarth, https://www.hackerearth.com/lp/challenges/contextcon (see HACKATHON.md).
+- Contest facts and judging weights: ContextCon 2027, YugabyteDB via HackerEarth, https://www.hackerearth.com/lp/challenges/contextcon
 - Market size: Future Market Insights, via OpenPR, 19 Nov 2026, https://www.openpr.com/news/4694564/top-players-in-the-help-desk-software-market-fmi-forecasts-usd
 - Support benchmarks: Zendesk CX Trends 2026 and DXA/CMP 2026, via https://doitify.com/planning/kpi-examples-customer-support/ ; MetricNet 2025, via https://www.employee-monitoring.net/blog/customer-support-team-monitoring
-- Competitor prices: market-check.md, prices read 29 Nov 2026 (Zendesk, Intercom, Freshdesk, Help Scout, Sierra, Decagon, Forethought).
-- Sierra funding: 1.75 billion dollar Series F, 23 Nov 2026, at a 30 billion dollar valuation, via TechCrunch and sierra.ai (verified by the lead reviewer, see HACKATHON.md).
+- Competitor prices read 29 Nov 2026 (Zendesk, Intercom, Freshdesk, Help Scout, Sierra, Decagon, Forethought).
+- Sierra funding: 1.75 billion dollar Series F, 23 Nov 2026, at a 30 billion dollar valuation, via TechCrunch and sierra.ai.
 - Meko free tier and Standard price: https://docs.mekodata.ai/use-meko/datapacks/ ; Meko open source: https://docs.mekodata.ai/llms-full.txt
-- Demo proof: build/already-solved/docs/qa-report.md (Phase 9, 29 Nov 2026): `npm test` 25 of 25, live end-to-end pass, Playwright 22 of 22.
-- Pricing, first-100 plan, and cost curve: docs/business-model.md. MVP scope and Won't list with triggers: docs/MVP.md. Brand and voice: docs/BRAND.md. Market figures and assumptions: docs/market-check.md.
+- Demo proof: docs/qa-report.md records the live end-to-end pass and Playwright 22 of 22. The current suite is `npm test` 74 pass, 0 fail, 1 skip.

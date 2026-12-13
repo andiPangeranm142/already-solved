@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
+<h1 class="sr-only">already-solved, a memory-first support desk</h1>
 <header class="topbar">
   <div class="topbar-inner">
     <a class="wordmark" href="#" id="wordmark" aria-label="already-solved home">
@@ -21,16 +22,16 @@
       <span class="health-dot" id="healthDot" title="Memory status">Checking memory…</span>
     </div>
   </div>
-  <nav class="tabs" aria-label="Sections">
-    <button class="tab is-active" data-view="queue" type="button">Queue</button>
-    <button class="tab" data-view="dashboard" type="button">Dashboard</button>
-    <button class="tab" data-view="memories" type="button">Memories</button>
+  <nav class="tabs" role="tablist" aria-label="Sections">
+    <button class="tab is-active" data-view="queue" type="button" role="tab" aria-selected="true" aria-controls="view-queue">Queue</button>
+    <button class="tab" data-view="dashboard" type="button" role="tab" aria-selected="false" aria-controls="view-dashboard">Dashboard</button>
+    <button class="tab" data-view="memories" type="button" role="tab" aria-selected="false" aria-controls="view-memories">Memories</button>
   </nav>
 </header>
 
 <main id="main">
   <!-- Queue view -->
-  <section id="view-queue" class="view">
+  <section id="view-queue" class="view" role="tabpanel">
     <div class="queue-layout">
       <div class="rail">
         <div class="rail-head">
@@ -39,8 +40,8 @@
         </div>
         <div class="agent-switcher" id="agentSwitcher" role="group" aria-label="Switch agent">
           <span class="agent-switcher-label">Working as</span>
-          <button class="agent-btn is-active" data-agent-id="raka" type="button">Raka<span class="agent-btn-focus">Billing, checkout, accounts</span></button>
-          <button class="agent-btn" data-agent-id="maya" type="button">Maya<span class="agent-btn-focus">Technical, sync, integrations</span></button>
+          <button class="agent-btn is-active" data-agent-id="raka" type="button" aria-pressed="true">Raka<span class="agent-btn-focus">Billing, checkout, accounts</span></button>
+          <button class="agent-btn" data-agent-id="maya" type="button" aria-pressed="false">Maya<span class="agent-btn-focus">Technical, sync, integrations</span></button>
         </div>
         <p class="rail-note">Newest first. Pick a ticket to work it. Each agent has their own queue; both agents share the same Meko memory.</p>
         <ul class="ticket-list" id="ticketList" aria-live="polite"></ul>
@@ -102,7 +103,7 @@
             </div>
             <div class="field">
               <label class="field-label" for="resolveFix">Fix applied <span class="required" aria-hidden="true">*</span></label>
-              <textarea id="resolveFix" rows="3" placeholder="What fixed it?"></textarea>
+              <textarea id="resolveFix" rows="3" placeholder="What fixed it?" aria-describedby="resolveFixError"></textarea>
               <p class="field-error" id="resolveFixError" hidden>Add the fix before resolving.</p>
             </div>
             <div class="field">
@@ -133,7 +134,7 @@
   </section>
 
   <!-- Dashboard view -->
-  <section id="view-dashboard" class="view" hidden>
+  <section id="view-dashboard" class="view" role="tabpanel" hidden>
     <div class="dashboard">
       <h2>Memory health</h2>
       <p class="dashboard-intro">Every number below is computed from this desk’s own session log. Nothing here is typed in by hand.</p>
@@ -156,13 +157,13 @@
   </section>
 
   <!-- Memories view -->
-  <section id="view-memories" class="view" hidden>
+  <section id="view-memories" class="view" role="tabpanel" hidden>
     <div class="memories">
       <div class="section-head">
         <h2>Stored memories</h2>
         <button class="btn btn-secondary btn-small" id="refreshMemoriesBtn" type="button">Refresh</button>
       </div>
-      <p class="section-note">Every resolution this team has stored in Meko, with its trace. Demo entries are labelled. Open one to read the full trace or correct it.</p>
+      <p class="section-note">Every resolution this team has stored in Meko, with its trace. Demo entries are labelled. Open one to read the full trace. Stored memories are read-only here; correction is an operator action.</p>
       <div id="memoriesList"></div>
     </div>
   </section>
@@ -175,7 +176,7 @@
     <form id="newTicketForm">
       <div class="field">
         <label class="field-label" for="newTitle">Title <span class="required" aria-hidden="true">*</span></label>
-        <input id="newTitle" type="text" placeholder="Describe the issue in one sentence." autocomplete="off">
+        <input id="newTitle" type="text" placeholder="Describe the issue in one sentence." autocomplete="off" aria-describedby="newTitleError">
         <p class="field-error" id="newTitleError" hidden>Add a title before creating the ticket.</p>
       </div>
       <div class="field-row">
@@ -195,7 +196,7 @@
       </div>
       <div class="field">
         <label class="field-label" for="newDescription">Description <span class="required" aria-hidden="true">*</span></label>
-        <textarea id="newDescription" rows="4" placeholder="What is the customer seeing? What did they try already?"></textarea>
+        <textarea id="newDescription" rows="4" placeholder="What is the customer seeing? What did they try already?" aria-describedby="newDescriptionError"></textarea>
         <p class="field-error" id="newDescriptionError" hidden>Add a description before creating the ticket.</p>
       </div>
       <p class="field-error" id="newTicketError" hidden></p>
@@ -214,15 +215,14 @@
     <p class="dialog-meta" id="memoryDialogMeta"></p>
     <dl class="trace-fields" id="memoryTraceFields"></dl>
     <div class="field">
-      <label class="field-label" for="memoryEditText">Correct this memory</label>
-      <textarea id="memoryEditText" rows="8"></textarea>
-      <p class="field-note">Edits replace the stored text in Meko. The correction is recorded on the ticket’s trace when the memory belongs to one.</p>
+      <label class="field-label" for="memoryEditText">Stored memory text</label>
+      <textarea id="memoryEditText" rows="8" readonly></textarea>
+      <p class="field-note">Read-only in the public demo. A lead can correct a stored memory through the operator endpoint; the correction is recorded on the owning ticket trace.</p>
     </div>
     <p class="field-error" id="memoryEditError" hidden></p>
     <p class="field-note" id="memoryEditNote"></p>
     <div class="btn-row">
-      <button class="btn btn-primary" id="saveMemoryBtn" type="button">Save correction</button>
-      <button class="btn btn-secondary" id="closeMemoryBtn" type="button">Close</button>
+      <button class="btn btn-primary" id="closeMemoryBtn" type="button">Close</button>
     </div>
   </div>
 </div>

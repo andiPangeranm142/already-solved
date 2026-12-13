@@ -34,9 +34,13 @@ function ticketKey(id) {
   return TICKETS_PREFIX + id + '.json';
 }
 
-function sessionKey() {
-  // Unique per entry: a timestamp plus random hex, so two entries
-  // appended in the same millisecond never share a key.
+function sessionKey(entry) {
+  // One key per ticket, so a retried resolve overwrites its own session
+  // entry instead of counting the ticket twice. Entries without a
+  // ticket id keep a unique key.
+  if (entry && typeof entry.ticketId === 'string' && entry.ticketId) {
+    return SESSIONS_PREFIX + entry.ticketId.replace(/[^A-Za-z0-9_-]/g, '_') + '.json';
+  }
   return SESSIONS_PREFIX + Date.now().toString(36) + '-' +
     Math.random().toString(16).slice(2, 10) + '.json';
 }
@@ -84,7 +88,12 @@ function createBlobStore(client) {
     },
 
     async appendSession(entry) {
-      await client.setJSON(sessionKey(), entry);
+      const key = sessionKey(entry);
+      if (entry && entry.ticketId) {
+        const existing = await client.get(key, { type: 'json' });
+        if (existing) return existing;
+      }
+      await client.setJSON(key, entry);
       return entry;
     },
 
@@ -92,7 +101,7 @@ function createBlobStore(client) {
     async writeSessions(entries) {
       const { blobs } = await client.list({ prefix: SESSIONS_PREFIX });
       await Promise.all(blobs.map((b) => client.delete(b.key)));
-      await Promise.all(entries.map((e) => client.setJSON(sessionKey(), e)));
+      await Promise.all(entries.map((e) => client.setJSON(sessionKey(e), e)));
     },
   };
 }

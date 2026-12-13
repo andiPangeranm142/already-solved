@@ -14,6 +14,9 @@ const state = {
   metrics: null,
   health: null,
   busy: {},
+  memoriesDirty: false,
+  resolveFormTicketId: null,
+  resolveFormAppliedId: null,
   currentAgent: 'raka',
   agents: [
     { id: 'raka', name: 'Raka', role: 'Support agent', focus: 'Billing, checkout and account issues' },
@@ -139,7 +142,9 @@ async function loadAgents() {
 
 function renderAgentSwitcher() {
   document.querySelectorAll('#agentSwitcher [data-agent-id]').forEach((btn) => {
-    btn.classList.toggle('is-active', btn.dataset.agentId === state.currentAgent);
+    const active = btn.dataset.agentId === state.currentAgent;
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-pressed', String(active));
   });
 }
 
@@ -148,6 +153,8 @@ function switchAgent(agentId) {
   state.currentAgent = agentId;
   state.selectedId = null;
   state.selectedTicket = null;
+  state.resolveFormTicketId = null;
+  state.resolveFormAppliedId = null;
   $('ticketEmpty').hidden = false;
   $('ticketDetail').hidden = true;
   renderAgentSwitcher();
@@ -174,7 +181,7 @@ async function loadTickets() {
 function renderTicketList() {
   const list = $('ticketList');
   if (state.tickets.length === 0) {
-    list.innerHTML = '<li class="list-empty">No open tickets. New tickets will appear here.</li>';
+    list.innerHTML = '<li class="list-empty">No tickets yet. New tickets will appear here.</li>';
     return;
   }
   list.innerHTML = state.tickets.map((t) => {
@@ -188,7 +195,9 @@ function renderTicketList() {
   }).join('');
 }
 
+let selectTicketSeq = 0;
 async function selectTicket(id) {
+  const seq = ++selectTicketSeq;
   state.selectedId = id;
   renderTicketList();
   $('ticketEmpty').hidden = true;
@@ -196,9 +205,14 @@ async function selectTicket(id) {
   $('ticketTitle').textContent = 'Loading ticket…';
   try {
     const data = await api('/api/tickets/' + encodeURIComponent(id));
+    if (seq !== selectTicketSeq) return;
     state.selectedTicket = data.ticket;
     renderTicketDetail();
+    if (window.innerWidth < 900) {
+      $('ticketDetail').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
   } catch (err) {
+    if (seq !== selectTicketSeq) return;
     $('ticketTitle').textContent = 'Could not open this ticket';
     $('ticketDesc').textContent = err.message + ' ' + (err.recovery || '');
   }
@@ -280,6 +294,7 @@ async function resolveConflict(conflictId, memoryId, button) {
     const data = await api('/api/tickets/' + encodeURIComponent(t.id) + '/resolve-conflict', { method: 'POST', body: JSON.stringify({ conflictId, memoryId }) });
     state.selectedTicket = data.ticket;
     renderTicketDetail();
+    $('draftText').focus({ preventScroll: true });
     showToast('Conflict resolved. The draft uses the fix you picked.');
     clearBusy('resolve-conflict', button, 'Fix applied', true);
   } catch (err) {
@@ -308,8 +323,13 @@ function renderMatches(t) {
   const box = $('matchesList');
   const note = $('matchesNote');
   if (!t.matches || t.matches.length === 0) {
-    note.textContent = 'No past fix matches this ticket yet. Press “Search memory” to look, or solve it fresh and store the result.';
-    box.innerHTML = '<p class="matches-empty">No past fix matches this ticket. Solve it fresh, and it will be stored for the next agent who meets it.</p>';
+    const searched = (t.trace || []).some((s) => s.step === 'memory-search');
+    note.textContent = searched
+      ? 'Memory search ran and found no past fix for this ticket. Solve it fresh and store the result.'
+      : 'No past fix matches this ticket yet. Press “Search memory” to look, or solve it fresh and store the result.';
+    box.innerHTML = '<p class="matches-empty">' + (searched
+      ? 'No stored fix matches this ticket. Solve it fresh, and it will be stored for the next agent who meets it.'
+      : 'Search memory to look for a past fix, or solve this ticket fresh and store the result.') + '</p>';
     return;
   }
   note.textContent = t.matches.length + ' past fix' + (t.matches.length === 1 ? '' : 'es') + ' found in shared memory. The relevance score shows how closely each one matches this ticket.';
@@ -346,10 +366,24 @@ function renderDraft(t) {
 
 function renderResolveForm(t) {
   const applied = t.appliedMemoryId && (t.matches || []).find((m) => m.memoryId === t.appliedMemoryId);
-  if (applied && !$('resolveFix').value) {
-    $('resolveDiagnosis').value = applied.trace.diagnosis || '';
-    $('resolveFix').value = applied.trace.fix || '';
-    $('resolveVerification').value = applied.trace.verification || '';
+  const appliedId = applied ? applied.memoryId : null;
+  // Reset whenever the ticket or the applied fix changes, so one
+  // ticket's fix can never leak into the next ticket's form. Manual
+  // edits survive re-renders of the same ticket with the same fix.
+  if (state.resolveFormTicketId !== t.id || state.resolveFormAppliedId !== appliedId || t.status === 'resolved') {
+    const source = t.status === 'resolved' && t.resolution
+      ? t.resolution
+      : applied
+        ? { diagnosis: applied.trace.diagnosis, fix: applied.trace.fix, verification: applied.trace.verification, outcome: '' }
+        : { diagnosis: '', fix: '', verification: '', outcome: '' };
+    $('resolveDiagnosis').value = source.diagnosis || '';
+    $('resolveFix').value = source.fix || '';
+    $('resolveVerification').value = source.verification || '';
+    $('resolveOutcome').value = source.outcome || 'Resolved.';
+    $('resolveFixError').hidden = true;
+    $('resolveFix').removeAttribute('aria-invalid');
+    state.resolveFormTicketId = t.id;
+    state.resolveFormAppliedId = appliedId;
   }
   $('resolveDiagnosis').disabled = t.status === 'resolved';
   $('resolveFix').disabled = t.status === 'resolved';
@@ -429,6 +463,7 @@ async function applyMatch(memoryId, button) {
     const data = await api('/api/tickets/' + encodeURIComponent(t.id) + '/apply', { method: 'POST', body: JSON.stringify({ memoryId }) });
     state.selectedTicket = data.ticket;
     renderTicketDetail();
+    $('draftText').focus({ preventScroll: true });
     showToast('Fix applied to the draft reply.');
     clearBusy('apply', button, 'Fix applied', true);
   } catch (err) {
@@ -460,10 +495,18 @@ async function sendReply() {
   const t = state.selectedTicket;
   if (!t) return;
   const btn = $('sendReplyBtn');
+  if (!$('draftText').value.trim()) {
+    $('draftNote').textContent = 'There is no draft reply to send yet. Apply a past fix or write a reply first.';
+    $('draftNote').className = 'field-note err';
+    $('draftText').focus();
+    return;
+  }
   if (setBusy('send', btn, 'Sending…')) return;
   try {
-    // Save any edits first, then send.
-    await api('/api/tickets/' + encodeURIComponent(t.id) + '/draft', { method: 'POST', body: JSON.stringify({ text: $('draftText').value }) });
+    // Save edits first, but only when the draft actually changed.
+    if ($('draftText').value !== (t.draftReply || '')) {
+      await api('/api/tickets/' + encodeURIComponent(t.id) + '/draft', { method: 'POST', body: JSON.stringify({ text: $('draftText').value }) });
+    }
     const data = await api('/api/tickets/' + encodeURIComponent(t.id) + '/send-reply', { method: 'POST', body: '{}' });
     state.selectedTicket = data.ticket;
     renderTicketDetail();
@@ -483,10 +526,12 @@ async function resolveTicket() {
   const fix = $('resolveFix').value.trim();
   if (!fix) {
     $('resolveFixError').hidden = false;
+    $('resolveFix').setAttribute('aria-invalid', 'true');
     $('resolveFix').focus();
     return;
   }
   $('resolveFixError').hidden = true;
+  $('resolveFix').removeAttribute('aria-invalid');
   const btn = $('resolveBtn');
   if (setBusy('resolve', btn, 'Storing resolution…')) return;
   try {
@@ -501,6 +546,7 @@ async function resolveTicket() {
     });
     state.selectedTicket = data.ticket;
     state.metrics = data.metrics;
+    state.memoriesDirty = true;
     renderTicketDetail();
     await loadTickets();
     await loadMetrics();
@@ -683,13 +729,15 @@ function renderMetrics(data) {
 
 // --- Memories -----------------------------------------------------------------
 
-// forceRefresh=true bypasses the server-side 60s list cache (the manual
-// Refresh button); a plain view switch reads the cache when it is fresh.
+// forceRefresh=true bypasses the server-side list cache (the manual
+// Refresh button, or the first view after a resolve stored a memory);
+// a plain view switch reads the cache when it is fresh.
 async function loadMemories(forceRefresh) {
   const box = $('memoriesList');
   box.innerHTML = '<p class="list-loading">Loading memories…</p>';
   try {
     const data = await api('/api/memories' + (forceRefresh ? '?refresh=1' : ''));
+    state.memoriesDirty = false;
     state.memories = data.memories || [];
     renderMemories();
     const total = data.rawTotal != null ? data.rawTotal : data.total;
@@ -719,6 +767,20 @@ function renderMemories() {
 }
 
 let openMemoryId = null;
+let dialogReturnFocus = null;
+
+function openDialog(id, focusId) {
+  dialogReturnFocus = document.activeElement;
+  $(id).hidden = false;
+  const target = focusId ? $(focusId) : $(id).querySelector('button, input, select, textarea');
+  if (target) target.focus();
+}
+
+function closeDialog(id) {
+  $(id).hidden = true;
+  if (dialogReturnFocus && document.contains(dialogReturnFocus)) dialogReturnFocus.focus();
+  dialogReturnFocus = null;
+}
 
 function openMemoryDialog(memoryId) {
   const memory = state.memories.find((m) => m.id === memoryId)
@@ -737,42 +799,20 @@ function openMemoryDialog(memoryId) {
   $('memoryEditText').value = text;
   $('memoryEditError').hidden = true;
   $('memoryEditNote').textContent = '';
-  $('memoryDialog').hidden = false;
-}
-
-async function saveMemoryCorrection() {
-  const btn = $('saveMemoryBtn');
-  if (setBusy('memory-edit', btn, 'Saving…')) return;
-  try {
-    await api('/api/memories/' + encodeURIComponent(openMemoryId), { method: 'PATCH', body: JSON.stringify({ text: $('memoryEditText').value }) });
-    $('memoryEditNote').textContent = 'Correction saved in Meko.';
-    $('memoryEditNote').className = 'field-note ok';
-    clearBusy('memory-edit', btn, 'Correction saved', true);
-    await loadMemories();
-    if (state.selectedTicket) {
-      const data = await api('/api/tickets/' + encodeURIComponent(state.selectedTicket.id));
-      state.selectedTicket = data.ticket;
-      renderTicketDetail();
-    }
-  } catch (err) {
-    $('memoryEditError').hidden = false;
-    $('memoryEditError').textContent = err.message + ' ' + (err.recovery || '');
-    clearBusy('memory-edit', btn, null);
-  }
+  openDialog('memoryDialog', 'closeMemoryBtn');
 }
 
 // --- New ticket -----------------------------------------------------------------
 
 function openNewTicket() {
-  $('newTicketDialog').hidden = false;
+  openDialog('newTicketDialog', 'newTitle');
   $('newTitleError').hidden = true;
   $('newDescriptionError').hidden = true;
   $('newTicketError').hidden = true;
-  $('newTitle').focus();
 }
 
 function closeNewTicket() {
-  $('newTicketDialog').hidden = true;
+  closeDialog('newTicketDialog');
 }
 
 async function createTicket(event) {
@@ -780,8 +820,8 @@ async function createTicket(event) {
   const title = $('newTitle').value.trim();
   const description = $('newDescription').value.trim();
   let valid = true;
-  if (!title) { $('newTitleError').hidden = false; valid = false; } else { $('newTitleError').hidden = true; }
-  if (!description) { $('newDescriptionError').hidden = false; valid = false; } else { $('newDescriptionError').hidden = true; }
+  if (!title) { $('newTitleError').hidden = false; $('newTitle').setAttribute('aria-invalid', 'true'); valid = false; } else { $('newTitleError').hidden = true; $('newTitle').removeAttribute('aria-invalid'); }
+  if (!description) { $('newDescriptionError').hidden = false; $('newDescription').setAttribute('aria-invalid', 'true'); valid = false; } else { $('newDescriptionError').hidden = true; $('newDescription').removeAttribute('aria-invalid'); }
   if (!valid) return;
   const btn = $('createTicketBtn');
   if (setBusy('create', btn, 'Creating ticket…')) return;
@@ -820,6 +860,7 @@ async function seedDemo() {
   status.className = 'seed-status';
   try {
     const data = await api('/api/seed-demo', { method: 'POST', body: '{}' });
+    if (data.created.length > 0) state.memoriesDirty = true;
     status.textContent = data.created.length + ' demo resolutions stored, ' + data.skipped.length + ' already in memory.';
     status.className = 'seed-status ok';
     showToast('Demo data loaded into memory.');
@@ -838,14 +879,16 @@ async function seedDemo() {
 function switchView(view) {
   state.view = view;
   document.querySelectorAll('.tab').forEach((tab) => {
-    tab.classList.toggle('is-active', tab.dataset.view === view);
+    const active = tab.dataset.view === view;
+    tab.classList.toggle('is-active', active);
+    tab.setAttribute('aria-selected', String(active));
   });
   document.querySelectorAll('.view').forEach((section) => {
     section.hidden = section.id !== 'view-' + view;
   });
   if (view === 'queue' && state.ticketsFailed) loadTickets();
   if (view === 'dashboard') loadMetrics();
-  if (view === 'memories') loadMemories();
+  if (view === 'memories') loadMemories(state.memoriesDirty);
 }
 
 // --- Wiring -----------------------------------------------------------------------
@@ -879,14 +922,25 @@ $('resolveBtn').addEventListener('click', resolveTicket);
 $('conversationBtn').addEventListener('click', toggleConversationLog);
 $('seedBtn').addEventListener('click', seedDemo);
 $('refreshMemoriesBtn').addEventListener('click', () => loadMemories(true));
-$('saveMemoryBtn').addEventListener('click', saveMemoryCorrection);
-$('closeMemoryBtn').addEventListener('click', () => { $('memoryDialog').hidden = true; });
-$('memoryDialog').addEventListener('click', (event) => { if (event.target === $('memoryDialog')) $('memoryDialog').hidden = true; });
+$('closeMemoryBtn').addEventListener('click', () => closeDialog('memoryDialog'));
+$('memoryDialog').addEventListener('click', (event) => { if (event.target === $('memoryDialog')) closeDialog('memoryDialog'); });
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') {
-    $('newTicketDialog').hidden = true;
-    $('memoryDialog').hidden = true;
+    if (!$('memoryDialog').hidden) closeDialog('memoryDialog');
+    else if (!$('newTicketDialog').hidden) closeDialog('newTicketDialog');
+    return;
   }
+  if (event.key !== 'Tab') return;
+  const open = !$('memoryDialog').hidden ? $('memoryDialog')
+    : !$('newTicketDialog').hidden ? $('newTicketDialog') : null;
+  if (!open) return;
+  const focusable = [...open.querySelectorAll('button, input, select, textarea, a[href]')]
+    .filter((el) => !el.disabled && el.offsetParent !== null);
+  if (focusable.length === 0) return;
+  const first = focusable[0];
+  const last = focusable[focusable.length - 1];
+  if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+  else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
 });
 
 // --- Boot -------------------------------------------------------------------------

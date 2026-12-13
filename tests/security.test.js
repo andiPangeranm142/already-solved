@@ -82,7 +82,15 @@ function createMockMeko() {
         memories.set(id, { id, text: args.text, metadata, created_at: new Date().toISOString(), promoted: false });
         return send({ id });
       }
-      if (name === 'memory_search') return send({ results: [] });
+      if (name === 'memory_search') {
+        const results = [...memories.values()]
+          .filter((m) => typeof m.searchScore === 'number')
+          .sort((a, b) => b.searchScore - a.searchScore)
+          .slice(0, args.limit || 5)
+          .map((m) => ({ ...m, score: m.searchScore, raw_similarity_score: m.searchScore }));
+        return send({ results });
+      }
+      if (name === 'conversation_list') return send({ conversations: [...conversations.values()] });
       if (name === 'memory_get_by_id') {
         const m = memories.get(args.memory_id);
         return send(m || { error: 'not_found' });
@@ -210,20 +218,33 @@ test('M3: promote needs the right token, then works once', async (t) => {
 
 // --- M2: seed guard -----------------------------------------------------------
 
-test('M2: PATCH refuses seed and demo memories, allows stored ones', async (t) => {
+test('M2: PATCH is operator-only, refuses seed and demo memories, allows stored ones', async (t) => {
   const base = await startAppServer(t, mock.port, 'test-operator-token');
+  resetRateLimits();
+  const operator = { 'Content-Type': 'application/json', 'x-operator-token': 'test-operator-token' };
   const seedBefore = mock.memories.get('mem-seed-0001').text;
-  const seed = await raw(base, '/api/memories/mem-seed-0001', { method: 'PATCH', body: JSON.stringify({ text: 'RESOLVED: Rewritten seed' }) });
+  const anonymous = await raw(base, '/api/memories/mem-seed-0001', { method: 'PATCH', body: JSON.stringify({ text: 'RESOLVED: Rewritten seed\nFix applied: Nope.' }) });
+  assert.equal(anonymous.status, 403);
+  assert.equal(anonymous.body.error.code, 'OPERATOR_ONLY');
+  assert.equal(mock.memories.get('mem-seed-0001').text, seedBefore, 'anonymous PATCH must not touch the memory');
+  const seed = await raw(base, '/api/memories/mem-seed-0001', { method: 'PATCH', headers: operator, body: JSON.stringify({ text: 'RESOLVED: Rewritten seed\nFix applied: Nope.' }) });
   assert.equal(seed.status, 403);
   assert.equal(seed.body.error.code, 'SEED_MEMORY');
   assert.equal(mock.memories.get('mem-seed-0001').text, seedBefore, 'seed text must be untouched');
-  const demoOnly = await raw(base, '/api/memories/mem-demo-only', { method: 'PATCH', body: JSON.stringify({ text: 'RESOLVED: Rewritten demo' }) });
+  const demoOnly = await raw(base, '/api/memories/mem-demo-only', { method: 'PATCH', headers: operator, body: JSON.stringify({ text: 'RESOLVED: Rewritten demo\nFix applied: Nope.' }) });
   assert.equal(demoOnly.status, 403);
   assert.equal(demoOnly.body.error.code, 'SEED_MEMORY');
   const ticket = await createAndResolveTicket(base);
   const memoryId = ticket.resolution.memoryId;
   const corrected = 'RESOLVED: Printer jams on every second page\nCustomer: Unknown customer | Channel: email\nSymptoms: The office printer jams whenever a job has more than one page.\nDiagnosis: Corrected diagnosis.\nFix applied: Cleaned the pickup rollers and replaced the worn feed tire.\nVerification: Printed a 10-page job twice with no jam.\nOutcome: Resolved.';
-  const ok = await api(base, '/api/memories/' + memoryId, { method: 'PATCH', body: JSON.stringify({ text: corrected }) });
+  const anonymousStored = await raw(base, '/api/memories/' + memoryId, { method: 'PATCH', body: JSON.stringify({ text: 'RESOLVED: Hijacked\nFix applied: Planted fix.' }) });
+  assert.equal(anonymousStored.status, 403);
+  assert.equal(anonymousStored.body.error.code, 'OPERATOR_ONLY');
+  assert.notEqual(mock.memories.get(memoryId).text, 'RESOLVED: Hijacked\nFix applied: Planted fix.');
+  const noFix = await raw(base, '/api/memories/' + memoryId, { method: 'PATCH', headers: operator, body: JSON.stringify({ text: 'RESOLVED: No fix line here.' }) });
+  assert.equal(noFix.status, 400);
+  assert.equal(noFix.body.error.code, 'NO_FIX');
+  const ok = await api(base, '/api/memories/' + memoryId, { method: 'PATCH', headers: operator, body: JSON.stringify({ text: corrected }) });
   assert.equal(ok.memory.text, corrected);
   assert.equal(mock.memories.get(memoryId).text, corrected);
 });
@@ -376,4 +397,80 @@ test('M3: the public demo has no Promote button and no inline style attribute', 
   assert.ok(!js.includes('promoteBtn'), 'app.js must not reference the Promote button');
   assert.ok(!js.includes('promoteTicket'), 'app.js must not contain the promote handler');
   assert.ok(!js.includes('style="--spine-i'), 'trace stagger must not use an inline style attribute');
+});
+
+
+test('operator gate covers the conversation list, and body types are validated', async (t) => {
+  const base = await startAppServer(t, mock.port, 'test-operator-token');
+  resetRateLimits();
+  const anonymous = await raw(base, '/api/conversations');
+  assert.equal(anonymous.status, 403);
+  assert.equal(anonymous.body.error.code, 'OPERATOR_ONLY');
+  const operator = await raw(base, '/api/conversations', {
+    headers: { 'Content-Type': 'application/json', 'x-operator-token': 'test-operator-token' },
+  });
+  assert.equal(operator.status, 200);
+  assert.ok(Array.isArray(operator.body.conversations));
+
+  const nullBody = await raw(base, '/api/tickets', { method: 'POST', body: 'null' });
+  assert.equal(nullBody.status, 400);
+  assert.equal(nullBody.body.error.code, 'BAD_BODY');
+  const badCustomer = await raw(base, '/api/tickets', {
+    method: 'POST',
+    body: JSON.stringify({ title: 'A title', description: 'A description.', customer: 42 }),
+  });
+  assert.equal(badCustomer.status, 400);
+  assert.equal(badCustomer.body.error.code, 'BAD_FIELD');
+  const created = await api(base, '/api/tickets', {
+    method: 'POST',
+    body: JSON.stringify({ title: 'Validation ticket', description: 'Checks optional field types.' }),
+  });
+  const badOutcome = await raw(base, '/api/tickets/' + created.ticket.id + '/resolve', {
+    method: 'POST',
+    body: JSON.stringify({ fix: 'A fix.', outcome: 42 }),
+  });
+  assert.equal(badOutcome.status, 400);
+  assert.equal(badOutcome.body.error.code, 'BAD_FIELD');
+});
+
+test('search looks past auto-notes, and apply only accepts a shown match', async (t) => {
+  const base = await startAppServer(t, mock.port, 'test-operator-token');
+  resetRateLimits();
+  for (let i = 0; i < 6; i++) {
+    mock.memories.set('mem-auto-note-' + i, {
+      id: 'mem-auto-note-' + i,
+      text: 'Auto summary of a conversation turn.',
+      metadata: { source: 'auto-extract' },
+      searchScore: 0.99 - i * 0.01,
+      created_at: '2026-12-13T00:00:00Z',
+      promoted: false,
+    });
+  }
+  mock.memories.set('mem-real-fix', {
+    id: 'mem-real-fix',
+    text: 'RESOLVED: Checkout button does nothing\nCustomer: Example Co | Channel: web\nSymptoms: Checkout click does nothing.\nDiagnosis: Cookie blocked.\nFix applied: Set the session cookie for cross-site use.\nVerification: Checkout completes.\nOutcome: Resolved.',
+    metadata: { kind: 'resolution', customer: 'Example Co', channel: 'web' },
+    searchScore: 0.9,
+    created_at: '2026-12-13T00:00:00Z',
+    promoted: false,
+  });
+  const created = await api(base, '/api/tickets', {
+    method: 'POST',
+    body: JSON.stringify({ title: 'Checkout button does nothing', description: 'The checkout click does nothing on Safari.' }),
+  });
+  const searched = await api(base, '/api/tickets/' + created.ticket.id + '/search', { method: 'POST', body: '{}' });
+  assert.equal(searched.matches.length, 1, 'auto-notes must not hide the stored resolution');
+  assert.equal(searched.matches[0].memoryId, 'mem-real-fix');
+  const notAMatch = await raw(base, '/api/tickets/' + created.ticket.id + '/apply', {
+    method: 'POST',
+    body: JSON.stringify({ memoryId: 'mem-seed-0001' }),
+  });
+  assert.equal(notAMatch.status, 400);
+  assert.equal(notAMatch.body.error.code, 'NOT_A_MATCH');
+  const applied = await api(base, '/api/tickets/' + created.ticket.id + '/apply', {
+    method: 'POST',
+    body: JSON.stringify({ memoryId: 'mem-real-fix' }),
+  });
+  assert.equal(applied.ticket.appliedMemoryId, 'mem-real-fix');
+  assert.equal(applied.ticket.appliedMemoryScore, 0.9);
 });

@@ -68,6 +68,9 @@ function createStore(dataDir) {
 
     async appendSession(entry) {
       const sessions = await this.readSessions();
+      // One session entry per ticket: a retried resolve must not count
+      // the same ticket twice in the dashboard metrics.
+      if (entry && entry.ticketId && sessions.some((s) => s.ticketId === entry.ticketId)) return entry;
       sessions.push(entry);
       writeJson(sessionsFile, sessions);
       return entry;

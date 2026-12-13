@@ -2,7 +2,8 @@
 // A token bucket per client IP, one-minute fixed windows. The point is
 // to stop a single client from hammering the Meko-backed endpoints,
 // not to meter honest use: 30 POSTs/min/IP overall, 10/min/IP for the
-// expensive calls (GET /api/memories?refresh=1 and POST /api/seed-demo).
+// expensive calls (GET /api/memories?refresh=1, POST /api/seed-demo,
+// and PATCH /api/memories/:id).
 // Plain GETs (health, tickets, cached memories) stay unthrottled.
 // On a serverless host each invocation may be a fresh process, so the
 // bucket is best-effort there, not a hard guarantee.
@@ -26,10 +27,12 @@ function getHeader(req, name) {
 }
 
 function clientIp(req) {
-  const forwarded = getHeader(req, 'x-forwarded-for');
-  if (typeof forwarded === 'string' && forwarded.trim()) return forwarded.split(',')[0].trim();
+  // Netlify sets x-nf-client-connection-ip itself; a client-supplied
+  // x-forwarded-for must not let one visitor rotate rate-limit buckets.
   const nfIp = getHeader(req, 'x-nf-client-connection-ip');
   if (typeof nfIp === 'string' && nfIp.trim()) return nfIp.trim();
+  const forwarded = getHeader(req, 'x-forwarded-for');
+  if (typeof forwarded === 'string' && forwarded.trim()) return forwarded.split(',')[0].trim();
   if (req.socket && req.socket.remoteAddress) return req.socket.remoteAddress;
   return 'unknown';
 }
@@ -53,6 +56,10 @@ function checkRateLimit(req) {
   const ip = clientIp(req);
   if (req.method === 'GET' && url.pathname === '/api/memories' && url.searchParams.get('refresh') === '1') {
     const result = hitBucket('refresh:' + ip, EXPENSIVE_LIMIT_PER_MINUTE);
+    return result.allowed ? null : { retryAfter: result.retryAfter };
+  }
+  if (req.method === 'PATCH' && url.pathname.startsWith('/api/memories/')) {
+    const result = hitBucket('patch:' + ip, EXPENSIVE_LIMIT_PER_MINUTE);
     return result.allowed ? null : { retryAfter: result.retryAfter };
   }
   if (req.method === 'POST') {

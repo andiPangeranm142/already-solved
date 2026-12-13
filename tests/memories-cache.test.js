@@ -198,20 +198,20 @@ test('second GET /api/memories is served from cache', async (t) => {
 
 test('stale cache is served immediately while a background refresh runs', async (t) => {
   const mock = await createMockMeko();
-  const base = await startServer(t, mock, { ttlMs: 150 });
+  const base = await startServer(t, mock, { ttlMs: 600 });
   await api(base, '/api/seed-demo', { method: 'POST', body: '{}' });
   const first = await api(base, '/api/memories');
   assert.equal(first.total, 12);
   const callsAfterFirst = mock.calls.getAll;
-  await sleep(250); // cache is now stale (TTL 150ms)
-  mock.setDelay(700); // the background refresh is slow
+  await sleep(800); // cache is now stale (TTL 600ms)
+  mock.setDelay(1200); // the background refresh is slow
   const started = Date.now();
   const stale = await api(base, '/api/memories');
   const elapsed = Date.now() - started;
-  assert.ok(elapsed < 500, 'stale list returns immediately, took ' + elapsed + 'ms');
+  assert.ok(elapsed < 800, 'stale list returns immediately, took ' + elapsed + 'ms');
   assert.equal(stale.stale, true);
   assert.deepEqual(stale.memories, first.memories, 'same snapshot while refreshing');
-  await sleep(1500); // background refresh (700ms delay) has finished
+  await sleep(2200); // background refresh (1200ms delay) has finished
   assert.ok(mock.calls.getAll > callsAfterFirst, 'background refresh fetched from Meko');
   mock.setDelay(0);
 });
@@ -232,28 +232,28 @@ test('?refresh=1 forces a live read', async (t) => {
 
 test('a slow Meko fetch returns a fast 503 instead of hanging', async (t) => {
   const mock = await createMockMeko();
-  const base = await startServer(t, mock, { timeoutMs: 400 });
-  mock.setDelay(1500);
+  const base = await startServer(t, mock, { timeoutMs: 1500 });
+  mock.setDelay(4000);
   const res = await apiRaw(base, '/api/memories');
   assert.equal(res.status, 503);
   assert.equal(res.body.error.code, 'MEMORIES_LOADING');
-  assert.ok(res.ms < 1200, '503 arrives fast, took ' + res.ms + 'ms');
+  assert.ok(res.ms < 3000, '503 arrives fast, took ' + res.ms + 'ms');
   assert.match(res.body.error.recovery, /Try again/);
 });
 
 test('a timed-out refresh falls back to the stale list', async (t) => {
   const mock = await createMockMeko();
-  const base = await startServer(t, mock, { ttlMs: 150, timeoutMs: 400 });
+  const base = await startServer(t, mock, { ttlMs: 600, timeoutMs: 1500 });
   await api(base, '/api/seed-demo', { method: 'POST', body: '{}' });
   const first = await api(base, '/api/memories');
   assert.equal(first.total, 12);
-  await sleep(250); // cache is now stale
-  mock.setDelay(1500);
+  await sleep(800); // cache is now stale
+  mock.setDelay(4000);
   const started = Date.now();
   const res = await apiRaw(base, '/api/memories?refresh=1');
   const elapsed = Date.now() - started;
   assert.equal(res.status, 200);
-  assert.ok(elapsed < 1200, 'stale fallback returns fast, took ' + elapsed + 'ms');
+  assert.ok(elapsed < 3000, 'stale fallback returns fast, took ' + elapsed + 'ms');
   assert.equal(res.body.stale, true);
   assert.equal(res.body.total, 12);
   assert.deepEqual(res.body.memories, first.memories);

@@ -97,8 +97,9 @@ test('file store: sessions append/read, writeSessions replaces the log', async (
     assert.deepEqual(await store.readSessions(), []);
     await store.appendSession({ ticketId: 'tkt-a', resolvedAt: '2026-12-06T10:00:00.000Z', fromMemory: true });
     await store.appendSession({ ticketId: 'tkt-b', resolvedAt: '2026-12-06T10:01:00.000Z', fromMemory: false });
+    await store.appendSession({ ticketId: 'tkt-a', resolvedAt: '2026-12-06T10:03:00.000Z', fromMemory: true });
     const sessions = await store.readSessions();
-    assert.equal(sessions.length, 2);
+    assert.equal(sessions.length, 2, 'a retried resolve must not count one ticket twice');
     assert.equal(sessions[0].ticketId, 'tkt-a');
 
     await store.writeSessions([{ ticketId: 'tkt-c', resolvedAt: '2026-12-06T10:02:00.000Z', fromMemory: true }]);
@@ -176,8 +177,9 @@ test('blob store: sessions append/read, writeSessions replaces the log', async (
   assert.deepEqual(await store.readSessions(), []);
   await store.appendSession({ ticketId: 'tkt-a', resolvedAt: '2026-12-06T10:00:00.000Z', fromMemory: true });
   await store.appendSession({ ticketId: 'tkt-b', resolvedAt: '2026-12-06T10:01:00.000Z', fromMemory: false });
+  await store.appendSession({ ticketId: 'tkt-a', resolvedAt: '2026-12-06T10:03:00.000Z', fromMemory: true });
   const sessions = await store.readSessions();
-  assert.equal(sessions.length, 2);
+  assert.equal(sessions.length, 2, 'a retried resolve must not count one ticket twice');
   assert.equal(sessions[0].ticketId, 'tkt-a');
 
   await store.writeSessions([{ ticketId: 'tkt-c', resolvedAt: '2026-12-06T10:02:00.000Z', fromMemory: true }]);

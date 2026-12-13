@@ -125,6 +125,9 @@ function createMekoClient(options) {
   const endpoint = options.endpoint || DEFAULT_ENDPOINT;
   const datapackId = options.datapackId || null;
   const agentId = options.agentId || DEFAULT_AGENT_ID;
+  // Bound every Meko call below the hosted function cap, and abort the
+  // underlying request on timeout instead of leaving it running.
+  const timeoutMs = Number(options.timeoutMs || process.env.MEKO_REQUEST_TIMEOUT_MS || 7000);
 
   let requestId = 1;
   let sessionId = null;
@@ -150,16 +153,22 @@ function createMekoClient(options) {
     };
     if (sessionId) headers['Mcp-Session-Id'] = sessionId;
     let res;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
-      res = await fetch(endpoint, { method: 'POST', headers, body: JSON.stringify(body) });
+      res = await fetch(endpoint, { method: 'POST', headers, body: JSON.stringify(body), signal: controller.signal });
     } catch (err) {
+      clearTimeout(timer);
+      const timedOut = err && err.name === 'AbortError';
       throw new MekoError(
         'MEKO_UNREACHABLE',
-        'Memory is unreachable right now: ' + err.message,
+        timedOut
+          ? 'Memory did not answer within ' + Math.round(timeoutMs / 1000) + ' seconds.'
+          : 'Memory is unreachable right now: ' + err.message,
         'Check your connection and your Meko key, then try the search again. The ticket is safe; nothing was lost.',
       );
     }
-    const text = await res.text();
+    const text = await res.text().finally(() => clearTimeout(timer));
     const newSession = res.headers.get('mcp-session-id');
     if (newSession) sessionId = newSession;
     return { status: res.status, text, messages: parseSse(text) };
@@ -364,7 +373,9 @@ function createMekoClient(options) {
           const full = await this.getMemory(row.id, conversationId);
           return full && full.id ? full : row;
         } catch {
-          return row;
+          // Flag the fallback: callers that decide from metadata (the
+          // seed check) must not treat a failed read as "not present".
+          return { ...row, metadataMissing: true };
         }
       }));
       return { ...list, memories: enriched };

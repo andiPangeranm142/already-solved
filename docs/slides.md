@@ -23,7 +23,7 @@
 - Paper background #FBF7EF, ink text #1C1917, terracotta accent #C2410C, good green #15803D for resolved states only. No dark navy, no card-grid wallpaper, no gradient, no mascot.
 - Type: Calistoga for headlines and the wordmark, Inter for body and data. Headlines 36px or below on desktop, 28px on mobile. Body 14px to 16px.
 - Layout: paper ledger. One idea per slide, one focal point, plenty of paper space. Left-aligned text, thin line rules #E7DFD3, terracotta only for the accent, the match score, and the "Already solved" stamp.
-- Logo mark: the wordmark in Calistoga plus the two-ticket mark from BRAND.md, two overlapping ticket shapes where the second is a lighter echo of the first, in terracotta on paper.
+- Logo mark: the wordmark in Calistoga plus the two-ticket mark two overlapping ticket shapes where the second is a lighter echo of the first, in terracotta on paper.
 - Numbers use Inter with tabular numerals. Relevance scores, reuse rate, and minutes saved are plain numbers with a plain label, never a chart that hides the number.
 
 ## Timing plan
@@ -133,13 +133,13 @@
 
 - Time: about 12 sec. Status: shown.
 - Content:
-  - Proven: `npm test` 72 pass, 1 skip, plus a recorded live happy path against real Meko.
+  - Proven: `npm test` 74 pass, 1 skip, plus a recorded live happy path against real Meko.
   - Proven: Playwright 22/22 pass, desktop 1280px and mobile 390px, 0 console errors.
   - Proven: live Meko happy path, seed-01 ~0.74, second ticket finds the stored memory.
   - Proven: 12 seeded demo resolutions, labelled "Demo data", repo public.
-  - Not yet proven: no real-team pilot yet. [Measured handle-time fall on a real team] and [first-contact resolution change on a real team] are still to find.
+  - One real tester resolved a genuine Safari checkout ticket from memory in under one minute (best match 0.66, 6.8 minutes saved). Not yet proven: no real-team pilot, so team handle-time and first-contact resolution changes are not measured yet.
 - Visual: paper slide. A plain ledger list, two columns in words, not cards: left column headed "Proven" in good green #15803D, right column headed "Not yet proven" in ink soft #57534E. Each proven line carries a small terracotta tick. No fake customer logos, no fake growth chart, no testimonial. The bracketed placeholders are shown in full, in ink, so the gap is visible.
-- Speaker notes: "Proven: tests 72 pass with 1 skip, Playwright 22 of 22, zero console errors, live against real Meko. Not yet proven: no real team, so no measured handle-time fall yet."
+- Speaker notes: "Proven: tests 74 pass with 1 skip, Playwright 22 of 22, zero console errors, live against real Meko, and one real tester resolved from memory in under a minute. Not yet proven: no real team, so no measured team handle-time fall yet."
 
 ## Slide 8 - Business model
 
@@ -220,7 +220,7 @@ Appendix slides are not counted in the 12. Show them only if a judge asks. Do no
 - Content:
   - Browser, static frontend: public/index.html plus styles.css plus app.js.
   - Node REST server: server/index.js, no framework.
-  - Meko MCP: https://mcp.mekodata.ai/mcp, HTTPS JSON-RPC, SSE, memories, conversations, traces. Meko MCP v3.2.4, 57 tools.
+  - Meko MCP: https://mcp.mekodata.ai/mcp, HTTPS JSON-RPC, SSE, memories, conversations, traces. Meko MCP, 57 tools.
   - Ticket store: Netlify Blobs in the hosted demo, local JSON files when run locally. Tickets and the session log live here. Metrics are computed from that log.
   - The frontend never sees the API key. The server holds it server-side in an environment variable.
 - Visual: the same Mermaid diagram as the README, rendered on paper, left to right, with terracotta arrows:
@@ -234,7 +234,7 @@ Appendix slides are not counted in the 12. Show them only if a judge asks. Do no
         Server --> Meko
         Server --> Store
     ```
-- Speaker notes: "Meko holds every memory, conversation, and trace. The backend is a thin adapter that speaks MCP directly over HTTPS with fetch, no SDK, and without Meko there is no product."
+- Speaker notes: "Meko holds the stored memories and conversations, and each resolution memory carries its trace text. The ticket spine lives with the ticket. The backend is a thin adapter that speaks MCP directly over HTTPS with fetch, no SDK, and without Meko there is no product."
 
 ### Appendix A2 - API table
 
@@ -254,9 +254,9 @@ Appendix slides are not counted in the 12. Show them only if a judge asks. Do no
   - POST /api/tickets/:id/resolve: memory_add with the full trace, updates the session log.
   - POST /api/tickets/:id/promote: memory_promote to shared knowledge, operator-only.
   - GET /api/tickets/:id/conversation: conversation_get with messages.
-  - GET /api/conversations: conversation_list.
+  - GET /api/conversations: conversation_list, operator-only.
   - GET /api/memories: memory_get_all, regular plus promoted, resolutions only. ?refresh=1 bypasses the 10-min cache.
-  - PATCH /api/memories/:id: memory_update, correction, recorded on the trace.
+  - PATCH /api/memories/:id: memory_update, operator-only correction, recorded on the trace.
   - GET /api/metrics: reuse rate plus minutes saved, computed from the session log.
   - POST /api/seed-demo: idempotent seed of the 12 demo resolutions.
 - Visual: a plain paper table, Inter, one row per route, method in terracotta, path in ink, action in ink soft. No diagram.
@@ -277,25 +277,25 @@ Appendix slides are not counted in the 12. Show them only if a judge asks. Do no
   - Handle time starts at intake, against a 7-minute baseline, clamped at zero. Only tickets solved from memory count toward minutes saved.
   - Meko writes its own auto notes too: they carry no fix, so they stay out of the past-fix list, but they count in the dashboard total, labelled "Memories in Meko (including Meko's auto notes)".
   - Out of scope by design: no email ingestion, no live chat widget, no voice, no multi-channel, no SSO or roles beyond Meko datapack roles, no billing, no multiple workspaces, no model choice.
-  - No real customer data: the 12 seeded resolutions are invented demo cases, labelled "Demo data".
+  - Seed data is invented and labelled "Demo data". One genuine tester ticket and resolution sit beside the seeds; that is one tester, not a pilot.
 - Visual: a plain paper ledger list, one line per limit, ink soft, no red warning boxes, no hiding. The limits sit on the slide itself, in plain sight.
 - Speaker notes: "These limits are in the README. The two that matter on stage are the late conversation turns and the one-way promote. Both are handled in the product, and both are disclosed."
 
-### Appendix A4 - Numbers to find
+### Appendix A4 - Not measured yet
 
 - Headline: The 9 numbers we do not have yet, and what fills each one.
 - Content: the 9 bracketed placeholders from the pitch, in full:
-  - [Measured handle-time fall on a real support team: no real team has used the product yet, so no measured fall exists. Fill with the first pilot team's before and after average handle time.]
-  - [First-contact resolution change on a real support team: not yet measured. Fill with the first pilot team's before and after first-contact resolution.]
-  - [Number of teams who try the Free tier after Demo Day: counted after Demo Day from signups. Fill with the signup count and its source.]
-  - [HackerEarth challenge page visitor count for ContextCon 2027: not published yet. Fill after Demo Day if HackerEarth publishes it.]
-  - [Share of help desk spend held by teams under 50 agents, from a sourced report: the 15 percent used for the SAM is our assumption. Fill with a sourced share if a report publishes one.]
-  - [Number of small SaaS companies with a 3 to 10 agent support team, by region, from a sourced count: the 50,000-team bottom-up figure is derived from a 604,880-company count of customer-experience technology users. Fill with a direct count if one is found.]
-  - [Meko Standard plan limits beyond the free tier, such as memory operations per month, from the Meko pricing page: fill with the published limits.]
-  - [Tickets per agent per month for a 3 to 10 agent SaaS team, from a sourced benchmark: the 100-tickets-per-agent estimate in business-model.md is derived from HDI workload data and adjusted down. Fill with a direct benchmark.]
-  - [Free-to-paid conversion rate for per-seat SaaS at the 19-dollar price point, from a sourced benchmark: the 10-of-100 target is our target, not a benchmark. Fill with a sourced rate.]
+  - Measured handle-time fall on a real support team: no real team has used the product yet, so no measured fall exists. Fill with the first pilot team's before and after average handle time.
+  - First-contact resolution change on a real support team: not yet measured. Fill with the first pilot team's before and after first-contact resolution.
+  - Number of teams who try the Free tier after Demo Day: counted after Demo Day from signups. Fill with the signup count and its source.
+  - HackerEarth challenge page visitor count for ContextCon 2027: not published yet. Fill after Demo Day if HackerEarth publishes it.
+  - Share of help desk spend held by teams under 50 agents, from a sourced report: the 15 percent used for the SAM is our assumption. Fill with a sourced share if a report publishes one.
+  - Number of small SaaS companies with a 3 to 10 agent support team, by region, from a sourced count: the 50,000-team bottom-up figure is derived from a 604,880-company count of customer-experience technology users. Fill with a direct count if one is found.
+  - Meko Standard plan limits beyond the free tier, such as memory operations per month, from the Meko pricing page: fill with the published limits.
+  - Tickets per agent per month for a 3 to 10 agent SaaS team, from a sourced benchmark: the 100-tickets-per-agent estimate is derived from HDI workload data and adjusted down. Fill with a direct benchmark.
+  - Free-to-paid conversion rate for per-seat SaaS at the 19-dollar price point, from a sourced benchmark: the 10-of-100 target is our target, not a benchmark. Fill with a sourced rate.
 - Visual: a plain paper list, one placeholder per row, in ink, with the bracketed text shown in full. No chart.
-- Speaker notes: "These nine numbers are not in the deck because we do not have them yet. Each one says what fills it. The first two need a real pilot team."
+- Speaker notes: "These numbers are not in the deck because we do not have them yet. Each one says what fills it. The first two need a real pilot team."
 
 ### Appendix A5 - Q and A backup
 
@@ -306,7 +306,7 @@ Appendix slides are not counted in the 12. Show them only if a judge asks. Do no
   - How does it scale? One datapack per team, so each team's memory is separate by design. The backend is a thin adapter: one module talks to Meko, so a Meko change is a config change, not a rewrite. There is no model dependency in the product, and Meko is open source under Apache 2.0, so self-hosted Meko is a fallback.
   - How do you make money? Three tiers, anchored to sourced prices. Free is $0: 1 agent, 1 datapack, 100 stored memories. Desk is $19 per agent per month, billed annually ($23 monthly): up to 10 agents, unlimited memories. Team is $45 per agent per month, billed annually ($54 monthly): 11 to 50 agents, audit export and admin controls. No per-resolution fee: charging per resolution would tax the value memory creates.
   - What if Zendesk copies the trace? It can, and that is the top threat. Our defense is to ship first, win the Meko-native story, and stay cheap enough that a Zendesk customer keeps us as a sidecar beside its helpdesk instead of waiting for the bundle.
-  - Is the demo real? Yes. The 12 seeded resolutions are labelled demo data, the search runs live against real Meko, the metrics are computed from the session log, and QA records `npm test` 72 pass, 0 fail, 1 skip, a live end-to-end pass, and Playwright 22 of 22.
+  - Is the demo real? Yes. The 12 seeded resolutions are labelled demo data, the search runs live against real Meko, the metrics are computed from the session log, and QA records `npm test` 74 pass, 0 fail, 1 skip, a live end-to-end pass, and Playwright 22 of 22.
 - Visual: a plain paper list, one objection per row, question in Calistoga, answer in Inter below it. No extra slides per question.
 - Speaker notes: "Use these only if asked. Keep each answer short, name the number, and stop. Do not read all six on stage."
 
@@ -314,35 +314,34 @@ Appendix slides are not counted in the 12. Show them only if a judge asks. Do no
 
 ## Numbers used in this deck, with sources
 
-- Repeat contacts within 7 days, 8.7% human-resolved, 11.3% AI-resolved: Zendesk CX Trends 2026, via doitify.com. Cross-industry, not SaaS-only. Source in pitch.md and market-check.md.
-- Median handle time, about 7 minutes: DXA/CMP 2026, via doitify.com. Cross-industry. Source in pitch.md and market-check.md. This is also the 7-minute baseline in the minutes-saved formula.
+- Repeat contacts within 7 days, 8.7% human-resolved, 11.3% AI-resolved: Zendesk CX Trends 2026, via doitify.com. Cross-industry, not SaaS-only. Source in pitch.md.
+- Median handle time, about 7 minutes: DXA/CMP 2026, via doitify.com. Cross-industry. Source in pitch.md. This is also the 7-minute baseline in the minutes-saved formula.
 - Top-quartile first-contact resolution, 74%: MetricNet 2025, via employee-monitoring.net. Named in pitch.md NOTE only, not on a slide. Do not present it as our result.
 - Demo search (live-read on stage; read both scores from the screen, never quote them from memory): expected range on a clean datapack seed-01 about 0.74 (observed 0.73-0.75), next best about 0.33 (observed 0.32-0.35), 5 matches. Exact live figures: seed-01 0.7365, next best 0.3255, in the Phase 9 live re-verification; seed-01 0.7470 in the `npm test` live happy path. Source: docs/qa-report.md.
 - Demo dashboard (live-read on stage; read minutes saved from the screen, never quote 7 from memory): 0 to 1 resolved, reuse rate 100%; minutes saved was 7 in the live end-to-end run (0 min handle), 6.8 in the Playwright run (0.2 min), 5.3 in the video run (1.7 min). Formula: max(0, 7 minus handle minutes) per memory-resolved ticket, computed from the session log. Source: docs/qa-report.md and README.md.
 - Conversation turn latency: 7.9 seconds in the Playwright QA run, about 25 to 35 seconds in earlier runs, about 30 seconds as the stated wait. Log polls every 5 seconds for up to 45 seconds. Source: docs/qa-report.md, F1.
-- Tests: `npm test` 72 pass, 0 fail, 1 skip; the skipped live happy path is recorded separately against real Meko. Playwright 22/22 pass: 18 desktop at 1280px, 3 mobile at 390px, 1 console-error check. Console errors: 0. ScrollWidth 390 on queue, ticket, and dashboard. Source: docs/qa-report.md.
-- Meko: MCP v3.2.4, 57 tools, verified by the live spike on 29 Nov 2026. Free tier: 10 datapacks, 100 MB knowledge base storage, 1,000 conversation turns, 10 million Workbench tokens, Standard $25 per month after that. Source: HACKATHON.md and https://docs.mekodata.ai/use-meko/datapacks/
-- Market: TAM $15.6B in 2026 to $38.3B by 2036, 9.4% CAGR: Future Market Insights, via OpenPR, 19 Nov 2026. Source: market-check.md.
-- SAM $2.34B: Estimate, $15.6B x 15%. The 15% share is our assumption, not a sourced figure. Source: market-check.md and pitch.md.
-- Bottom-up $68.4M per year: Estimate, 50,000 teams x 6 agents x $19 per month x 12. The 50,000-team figure is derived from a 604,880-company count of customer-experience technology users, via axiobench.com, assuming about 8% are small SaaS companies with a 3 to 10 agent team. Source: market-check.md.
-- SOM $2.05M ARR: Estimate, 1,500 teams x $1,368 per team per year. Year 1: 100 teams, $136,800 ARR, Estimate, 100 x $1,368. Per-team year: 6 agents x $19 x 12 = $1,368. Source: market-check.md and pitch.md.
-- First-100 plan and $1,140 per month: Estimate, 10 teams x 6 agents x $19. Sources: 20 Demo Day and HackerEarth, 50 outreach, 30 repo and video. Source: business-model.md and pitch.md.
-- Pricing anchors, read 29 Nov 2026: Freshdesk Growth $19, Help Scout Standard $25, Help Scout Plus $45, Zendesk Suite Team $55, Zendesk Copilot $50 per agent per month add-on, Intercom Advanced $85, Intercom Fin $0.99 per outcome, Help Scout Envoy $0.75 per resolution, Freshdesk Pro $55. Source: market-check.md and business-model.md.
-- Competitor funding: Sierra $1.75B Series F on 23 Nov 2026 at a $30B valuation, via TechCrunch and sierra.ai. Decagon valued at $4.5B after a $250M Series D in Jan 2026. Both from about $50,000 a year and up. Source: market-check.md and pitch.md.
-- Forethought: acquired by Zendesk, announced 11 Mar 2026, closed 26 Mar 2026. Source: market-check.md.
-- Intercom acquisition: Salesforce deal signed Jun 2026 for about $3.6B, closed Sep 2026. Source: market-check.md. Named in the market check only, not on a slide.
-- Prizes and criteria: total $10,000 cash, Grand $4,000, Runner-up $2,500, Second runner-up $1,500, Best use of shared memory $1,000, People's Choice $1,000. Criteria: Use of Meko 30%, Impact and usefulness 25%, Technical execution 20%, Innovation 15%, Presentation 10%. Source: HACKATHON.md and ContextCon 2027 rules via HackerEarth.
-- Idea gate: 27/35, verdict fix gaps then build. Source: HACKATHON.md. Named in the sources only, not on a slide.
+- Tests: `npm test` 74 pass, 0 fail, 1 skip; the skipped live happy path is recorded separately against real Meko. Playwright 22/22 pass: 18 desktop at 1280px, 3 mobile at 390px, 1 console-error check. Console errors: 0. ScrollWidth 390 on queue, ticket, and dashboard. Source: docs/qa-report.md.
+- Meko: MCP, 57 tools, verified live on 29 Nov 2026. Free tier: 10 datapacks, 100 MB knowledge base storage, 1,000 conversation turns, 10 million Workbench tokens, Standard $25 per month after that. Source: https://docs.mekodata.ai/use-meko/datapacks/
+- Market: TAM $15.6B in 2026 to $38.3B by 2036, 9.4% CAGR: Future Market Insights, via OpenPR, 19 Nov 2026.
+- SAM $2.34B: Estimate, $15.6B x 15%. The 15% share is our assumption, not a sourced figure. Source: pitch.md.
+- Bottom-up $68.4M per year: Estimate, 50,000 teams x 6 agents x $19 per month x 12. The 50,000-team figure is derived from a 604,880-company count of customer-experience technology users, via axiobench.com, assuming about 8% are small SaaS companies with a 3 to 10 agent team.
+- SOM $2.05M ARR: Estimate, 1,500 teams x $1,368 per team per year. Year 1: 100 teams, $136,800 ARR, Estimate, 100 x $1,368. Per-team year: 6 agents x $19 x 12 = $1,368. Source: pitch.md.
+- First-100 plan and $1,140 per month: Estimate, 10 teams x 6 agents x $19. Sources: 20 Demo Day and HackerEarth, 50 outreach, 30 repo and video. Source: pitch.md.
+- Pricing anchors, read 29 Nov 2026: Freshdesk Growth $19, Help Scout Standard $25, Help Scout Plus $45, Zendesk Suite Team $55, Zendesk Copilot $50 per agent per month add-on, Intercom Advanced $85, Intercom Fin $0.99 per outcome, Help Scout Envoy $0.75 per resolution, Freshdesk Pro $55.
+- Competitor funding: Sierra $1.75B Series F on 23 Nov 2026 at a $30B valuation, via TechCrunch and sierra.ai. Decagon valued at $4.5B after a $250M Series D in Jan 2026. Both from about $50,000 a year and up. Source: pitch.md.
+- Forethought: acquired by Zendesk, announced 11 Mar 2026, closed 26 Mar 2026.
+- Intercom acquisition: Salesforce deal signed Jun 2026 for about $3.6B, closed Sep 2026.  Named in the market check only, not on a slide.
+- Prizes and criteria: total $10,000 cash, Grand $4,000, Runner-up $2,500, Second runner-up $1,500, Best use of shared memory $1,000, People's Choice $1,000. Criteria: Use of Meko 30%, Impact and usefulness 25%, Technical execution 20%, Innovation 15%, Presentation 10%. Source: ContextCon 2027 rules via HackerEarth.
 
-## Numbers to find (summary)
+## Not measured yet (summary)
 
 - The 9 bracketed placeholders in Appendix A4 are the full list. No other missing number is hidden in this deck. The two that matter most for Slide 7 are the real-team handle-time fall and the real-team first-contact resolution change.
 
 ## What this deck could not verify
 
-- No real-team pilot exists, so no real-team handle-time or first-contact resolution result is in this deck. The demo numbers are from seeded demo data and the QA runs, and they are labelled as such.
+- No real-team pilot exists, so no real-team handle-time or first-contact resolution result is in this deck. One tester result is real and labelled as one tester. The other demo numbers are from seeded demo data and the QA runs.
 - The 15% SAM share, the 50,000-team bottom-up count, the 100-tickets-per-agent estimate, and the 10-of-100 conversion target are estimates or targets, not sourced benchmarks. Each is labelled "Estimate:" with its arithmetic in this deck.
 - The HackerEarth challenge page visitor count for ContextCon 2027 is not published yet. It is a placeholder in Appendix A4.
 - Meko Standard plan limits beyond the free tier, such as memory operations per month, are not published in the sources used. They are a placeholder in Appendix A4.
-- No trademark filing check was done for the name already-solved. The name check in BRAND.md, 29 Nov 2026, covers GitHub, web search, product, company, and package collisions only, and is sufficient for a hackathon entry.
+- No trademark filing check was done for the name already-solved. The name check on 29 Nov 2026 covers GitHub, web search, product, company, and package collisions only, and is sufficient for a hackathon entry.
 - The five screenshots on Slide 4 were captured from the live app on 6 Dec 2026 and are files in this deck (docs/screenshots/fig-queue.png, fig-conflict.png, fig-ticket.png, fig-dashboard.png, fig-trace.png). Re-check them against the live app before Demo Day.

@@ -163,17 +163,24 @@ function httpError(status, code, message, recovery) {
 
 function readBody(req) {
   return new Promise((resolve, reject) => {
-    let data = '';
+    const chunks = [];
+    let total = 0;
+    let tooLarge = false;
     req.on('data', (chunk) => {
-      data += chunk;
-      // NOTE: no req.destroy() here on purpose. Destroying the request
-      // tears down the socket before the 413 above is written (the
-      // rejection is delivered asynchronously), so the client sees a
-      // dropped connection instead of the 413. The buffer only keeps
-      // growing while this one client finishes sending.
-      if (data.length > 1024 * 1024) reject(httpError(413, 'TOO_LARGE', 'Request body is too large.', 'Send a shorter description.'));
+      const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      total += buf.length;
+      if (total > 1024 * 1024) {
+        // Stop retaining bytes once over the limit, but keep draining
+        // so the client receives the 413 instead of a dropped socket.
+        tooLarge = true;
+        chunks.length = 0;
+        return;
+      }
+      if (!tooLarge) chunks.push(buf);
     });
     req.on('end', () => {
+      if (tooLarge) return reject(httpError(413, 'TOO_LARGE', 'Request body is too large.', 'Send a shorter description.'));
+      const data = Buffer.concat(chunks).toString('utf8');
       if (!data) return resolve({});
       try { resolve(JSON.parse(data)); } catch { reject(httpError(400, 'BAD_JSON', 'Request body is not valid JSON.', 'Check the request and try again.')); }
     });
@@ -181,7 +188,24 @@ function readBody(req) {
   });
 }
 
+function assertPlainObject(body) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    throw httpError(400, 'BAD_BODY', 'Request body must be a JSON object.', 'Check the request and try again.');
+  }
+}
+
+function optionalString(body, field, fallback) {
+  const value = body[field];
+  if (value === undefined || value === null || value === '') return fallback;
+  if (typeof value !== 'string') {
+    throw httpError(400, 'BAD_FIELD', 'The ' + field + ' must be text.', 'Fill in the ' + field + ' field and try again.');
+  }
+  checkLength(value, field);
+  return value.trim() || fallback;
+}
+
 function requireFields(body, fields) {
+  assertPlainObject(body);
   for (const field of fields) {
     if (typeof body[field] !== 'string' || !body[field].trim()) {
       throw httpError(400, 'MISSING_FIELD', 'Add a ' + field + ' before continuing.', 'Fill in the ' + field + ' field and try again.');
@@ -192,7 +216,7 @@ function requireFields(body, fields) {
 // Server-side length caps: oversized fields are rejected, never stored.
 // The frontend also limits its inputs, but the server is the check that
 // counts.
-const FIELD_LIMITS = { title: 200, description: 5000, fix: 5000, diagnosis: 5000, verification: 5000, draft: 10000 };
+const FIELD_LIMITS = { title: 200, description: 5000, fix: 5000, diagnosis: 5000, verification: 5000, draft: 10000, customer: 200, channel: 50, outcome: 500, text: 20000 };
 function checkLength(value, field) {
   const max = FIELD_LIMITS[field];
   if (typeof value === 'string' && value.length > max) {
@@ -200,18 +224,37 @@ function checkLength(value, field) {
   }
 }
 
-// Promote is operator-only: it moves a memory to shared knowledge for
-// the whole team and cannot be undone in Meko. The token comes from
-// the environment (OPERATOR_TOKEN, or MEKO_OPERATOR_TOKEN); the
-// endpoint stays closed when no token is configured, and the public
-// demo UI has no Promote button. An operator sends the token as the
-// x-operator-token header.
+// Promote, memory correction, and the conversation list are
+// operator-only. Promote cannot be undone in Meko, and correction
+// rewrites a stored resolution for every visitor, so neither belongs
+// on the public demo surface. The token comes from the environment
+// (OPERATOR_TOKEN, or MEKO_OPERATOR_TOKEN); these endpoints stay
+// closed when no token is configured. An operator sends the token as
+// the x-operator-token header.
 const OPERATOR_TOKEN = process.env.OPERATOR_TOKEN || process.env.MEKO_OPERATOR_TOKEN || '';
-function requireOperator(req) {
+function requireOperator(req, action) {
   const sent = getHeader(req, 'x-operator-token');
-  if (!OPERATOR_TOKEN || !sent || sent !== OPERATOR_TOKEN) {
-    throw httpError(403, 'OPERATOR_ONLY', 'Promoting needs the operator token.', 'Send the operator token as the x-operator-token header.');
+  const expected = Buffer.from(String(OPERATOR_TOKEN || ''));
+  const provided = Buffer.from(typeof sent === 'string' ? sent : '');
+  const matches = expected.length > 0 && provided.length === expected.length
+    && crypto.timingSafeEqual(provided, expected);
+  if (!matches) {
+    throw httpError(403, 'OPERATOR_ONLY', (action || 'This action') + ' needs the operator token.', 'Send the operator token as the x-operator-token header.');
   }
+}
+
+// One in-flight external-effect action per ticket in this process, so a
+// double click or a retried request cannot store two resolutions or
+// send two conversation turns for the same ticket. Cross-instance
+// atomicity is not available; the session log is also keyed by ticket.
+const ticketActionsInFlight = new Set();
+async function withTicketAction(ticketId, action, fn) {
+  const key = action + ':' + ticketId;
+  if (ticketActionsInFlight.has(key)) {
+    throw httpError(409, 'IN_PROGRESS', 'That action is already running for this ticket.', 'Wait a moment, then reload the ticket.');
+  }
+  ticketActionsInFlight.add(key);
+  try { return await fn(); } finally { ticketActionsInFlight.delete(key); }
 }
 
 // Make sure the ticket has a Meko conversation (trace nesting). Creates one
@@ -272,20 +315,33 @@ function invalidateMemoriesCache() {
 function refreshMemoriesCache() {
   if (memoriesRefreshInFlight) return memoriesRefreshInFlight;
   const gen = memoriesCacheGen;
-  memoriesRefreshInFlight = fetchMemoriesList()
+  let promise;
+  promise = fetchMemoriesList()
     .then((body) => {
       if (gen === memoriesCacheGen) memoriesCache = { at: Date.now(), body };
       return body;
     })
-    .finally(() => { memoriesRefreshInFlight = null; });
-  return memoriesRefreshInFlight;
+    .finally(() => { if (memoriesRefreshInFlight === promise) memoriesRefreshInFlight = null; });
+  memoriesRefreshInFlight = promise;
+  return promise;
 }
 function withFetchTimeout(promise) {
   let timer;
   const timeout = new Promise((_, reject) => {
     timer = setTimeout(() => reject(new Error('MEMORIES_FETCH_TIMEOUT')), MEMORIES_FETCH_TIMEOUT_MS);
   });
-  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+  return Promise.race([promise, timeout])
+    .catch((err) => {
+      // Let the next request start a genuinely new fetch instead of
+      // waiting on a timed-out one. The generation guard still stops
+      // the old fetch from overwriting a newer cache entry.
+      if (err && err.message === 'MEMORIES_FETCH_TIMEOUT' && memoriesRefreshInFlight === promise) {
+        memoriesRefreshInFlight = null;
+        memoriesCacheGen++;
+      }
+      throw err;
+    })
+    .finally(() => clearTimeout(timer));
 }
 function withMemoriesMeta(body, stale, at) {
   return { ...body, cachedAt: new Date(at).toISOString(), stale };
@@ -331,13 +387,14 @@ async function handleCreateTicket(body) {
   requireFields(body, ['title', 'description']);
   checkLength(body.title, 'title');
   checkLength(body.description, 'description');
-  const agent = getAgent(resolveAgentId(body.agentId));
+  assertPlainObject(body);
+  const agent = getAgent(resolveAgentId(typeof body.agentId === 'string' ? body.agentId : undefined));
   const ticket = {
     id: newTicketId(),
     agentId: agent.id,
     title: body.title.trim(),
-    customer: (body.customer || 'Unknown customer').trim() || 'Unknown customer',
-    channel: (body.channel || 'email').trim() || 'email',
+    customer: optionalString(body, 'customer', 'Unknown customer'),
+    channel: optionalString(body, 'channel', 'email'),
     description: body.description.trim(),
     status: 'open',
     demo: false,
@@ -381,10 +438,12 @@ async function handleSearchTicket(id) {
   }
   const conversationId = await ensureConversation(ticket);
   const query = ticket.title + '. ' + ticket.description;
-  const { results } = await meko.searchMemory({ query, conversationId, limit: 5 });
+  // Ask for a wider candidate set, then keep five resolutions: Meko
+  // auto-notes can occupy top ranks and must not hide a real fix.
+  const { results } = await meko.searchMemory({ query, conversationId, limit: 20 });
   // Meko also auto-extracts short notes from conversation turns; those
   // hold no fix, so only stored resolutions are shown as past fixes.
-  const resolutions = results.filter(isResolutionMemory);
+  const resolutions = results.filter(isResolutionMemory).slice(0, 5);
   ticket.matches = resolutions.map((m) => {
     const trace = parseMemoryText(m.text);
     const attribution = storedByForMatch(m, resolveAgentId(ticket.agentId));
@@ -436,8 +495,9 @@ async function handleSearchTicket(id) {
 // Shared by apply and conflict resolution: put a stored fix on the
 // ticket, build the draft from it, and record the steps. Does not save
 // the ticket; callers save after adding their own step.
-function applyMemoryToTicket(ticket, memory) {
+function applyMemoryToTicket(ticket, memory, score) {
   const trace = parseMemoryText(memory.text);
+  ticket.appliedMemoryScore = typeof score === 'number' ? score : null;
   const attribution = storedByForMatch(memory, resolveAgentId(ticket.agentId));
   ticket.appliedMemoryId = memory.id;
   ticket.appliedMemoryStoredBy = attribution.storedByAgent;
@@ -456,12 +516,19 @@ async function handleApply(id, body) {
   if (!body || typeof body.memoryId !== 'string' || !body.memoryId) {
     throw httpError(400, 'MISSING_FIELD', 'Pick a memory to apply.', 'Run the memory search first, then pick a match.');
   }
+  const match = (ticket.matches || []).find((m) => m.memoryId === body.memoryId);
+  if (!match) {
+    throw httpError(400, 'NOT_A_MATCH', 'That memory is not in this ticket\'s latest search results.', 'Run the memory search, then pick one of the matches shown.');
+  }
   const conversationId = await ensureConversation(ticket);
   const memory = await meko.getMemory(body.memoryId, conversationId);
   if (!memory || !memory.id) {
     throw httpError(404, 'MEMORY_NOT_FOUND', 'Meko could not read that memory. It may have been deleted.', 'Run the memory search again and pick a match from the fresh results.');
   }
-  applyMemoryToTicket(ticket, memory);
+  if (!parseMemoryText(memory.text).fix) {
+    throw httpError(400, 'NO_FIX', 'That memory holds no stored fix to apply.', 'Pick a match with a stored fix, or solve the ticket fresh.');
+  }
+  applyMemoryToTicket(ticket, memory, match.score);
   await ticketStore().saveTicket(ticket);
   return { ticket };
 }
@@ -495,7 +562,8 @@ async function handleResolveConflict(id, body) {
   if (!memory || !memory.id) {
     throw httpError(404, 'MEMORY_NOT_FOUND', 'Meko could not read that memory. It may have been deleted.', 'Run the memory search again and pick a fix from the fresh results.');
   }
-  const { trace, attribution } = applyMemoryToTicket(ticket, memory);
+  const member = group.members.find((m) => m.memoryId === body.memoryId);
+  const { trace, attribution } = applyMemoryToTicket(ticket, memory, member ? member.score : null);
   const rejected = group.members.filter((m) => m.memoryId !== body.memoryId);
   const chosenBy = attribution.storedByAgent ? ' (stored by ' + attribution.storedByAgent.name + ')' : '';
   traceStep(
@@ -578,12 +646,13 @@ async function handleResolve(id, body) {
   checkLength(body.fix, 'fix');
   checkLength(body.diagnosis, 'diagnosis');
   checkLength(body.verification, 'verification');
+  checkLength(body.outcome, 'outcome');
   const conversationId = await ensureConversation(ticket);
   const resolvedAt = nowIso();
   const handleMinutes = handleMinutesBetween(ticket.workStartedAt, resolvedAt);
-  const outcome = (body.outcome || 'Resolved.').trim();
-  const diagnosis = (body.diagnosis || '').trim();
-  const verification = (body.verification || '').trim();
+  const outcome = optionalString(body, 'outcome', 'Resolved.');
+  const diagnosis = optionalString(body, 'diagnosis', '');
+  const verification = optionalString(body, 'verification', '');
   const fix = body.fix.trim();
   const memoryText = [
     'RESOLVED: ' + ticket.title,
@@ -613,6 +682,7 @@ async function handleResolve(id, body) {
       agentName: agent.name,
       fromMemory,
       appliedMemoryId: ticket.appliedMemoryId || null,
+      appliedMemoryScore: typeof ticket.appliedMemoryScore === 'number' ? ticket.appliedMemoryScore : null,
       appliedMemoryStoredBy: ticket.appliedMemoryStoredBy || null,
       issueTokens: tokens,
       issueFingerprint: issueFingerprint(tokens),
@@ -633,6 +703,7 @@ async function handleResolve(id, body) {
     minutesSaved,
     resolvedAt,
     fromMemory,
+    appliedMemoryScore: typeof ticket.appliedMemoryScore === 'number' ? ticket.appliedMemoryScore : null,
   };
   await ticketStore().appendSession({
     ticketId: ticket.id,
@@ -650,7 +721,7 @@ async function handleResolve(id, body) {
 }
 
 async function handlePromote(id, req) {
-  requireOperator(req);
+  requireOperator(req, 'Promoting');
   const ticket = await ticketStore().getTicket(id);
   if (!ticket) throw httpError(404, 'NOT_FOUND', 'No ticket with id ' + id + ' exists.', 'Go back to the queue and pick a ticket from the list.');
   if (!ticket.resolution || !ticket.resolution.memoryId) {
@@ -674,7 +745,8 @@ async function handleGetConversation(id) {
   return { ticketId: id, conversation: conv, messages: conv?.messages || conv?.turns || [] };
 }
 
-async function handleListConversations() {
+async function handleListConversations(req) {
+  requireOperator(req, 'Listing conversations');
   const list = await meko.listConversations(20);
   return { conversations: list?.conversations || list || [] };
 }
@@ -724,13 +796,21 @@ async function handleListMemories(forceRefresh) {
   }
 }
 
-async function handleUpdateMemory(id, body) {
+async function handleUpdateMemory(req, id, body) {
+  requireOperator(req, 'Correcting a memory');
   requireFields(body, ['text']);
+  checkLength(body.text, 'text');
+  if (!parseMemoryText(body.text).fix) {
+    throw httpError(400, 'NO_FIX', 'A corrected memory must keep its Fix applied line.', 'Keep the stored trace format, including the Fix applied line.');
+  }
   const conv = await meko.createConversation('memory correction', { memoryId: id });
   // Seed memories are read-only: the twelve demo resolutions are the
   // shared starting data, and a correction would rewrite them for every
   // visitor. Only resolutions the team stored can be corrected.
   const existing = await meko.getMemory(id, conv.id);
+  if (!existing || !existing.id) {
+    throw httpError(404, 'MEMORY_NOT_FOUND', 'Meko could not read that memory. It may have been deleted.', 'Reload the memory list and pick a stored resolution.');
+  }
   const metadata = (existing && existing.metadata) || {};
   if (metadata.seedTicket || metadata.demo) {
     throw httpError(403, 'SEED_MEMORY', 'Seed memories are read-only and cannot be corrected.', 'Pick a resolution the team stored, not a demo seed.');
@@ -774,6 +854,12 @@ async function handleSeedDemo() {
     meko.getAllMemoriesEnriched({ page: 1, pageSize: 100, promoted: false, conversationId }),
     meko.getAllMemoriesEnriched({ page: 1, pageSize: 100, promoted: true, conversationId }),
   ]);
+  // If any row could not be read back for its metadata, the seed check
+  // cannot tell present from absent. Refuse to seed rather than store
+  // duplicate seeds over a transient read failure.
+  if ([...regular.memories, ...promoted.memories].some((m) => m.metadataMissing)) {
+    throw httpError(503, 'SEED_CHECK_FAILED', 'Demo data could not be checked in memory right now.', 'Wait a moment and press Load demo data again.');
+  }
   // A seed counts as present whether it sits in regular memory or was
   // already promoted to shared knowledge; never store it twice.
   const seededIds = new Set(
@@ -812,7 +898,7 @@ function serveStatic(req, res) {
   let urlPath = decodeURIComponent(req.url.split('?')[0]);
   if (urlPath === '/') urlPath = '/index.html';
   const file = path.join(PUBLIC_DIR, urlPath);
-  if (!file.startsWith(PUBLIC_DIR)) { res.writeHead(403); res.end(); return; }
+  if (file !== PUBLIC_DIR && !file.startsWith(PUBLIC_DIR + path.sep)) { res.writeHead(403); res.end(); return; }
   fs.readFile(file, (err, data) => {
     if (err) { res.writeHead(404, { 'Content-Type': 'text/plain' }); res.end('Not found'); return; }
     res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream' });
@@ -846,13 +932,13 @@ async function handleRequest(req, res) {
     if (req.method === 'POST' && parts[1] === 'tickets' && parts[3] === 'resolve-conflict') return sendJson(res, 200, await handleResolveConflict(parts[2], await readBody(req)));
     if (req.method === 'POST' && parts[1] === 'tickets' && parts[3] === 'dismiss-conflict') return sendJson(res, 200, await handleDismissConflict(parts[2], await readBody(req)));
     if (req.method === 'POST' && parts[1] === 'tickets' && parts[3] === 'draft') return sendJson(res, 200, await handleDraft(parts[2], await readBody(req)));
-    if (req.method === 'POST' && parts[1] === 'tickets' && parts[3] === 'send-reply') return sendJson(res, 200, await handleSendReply(parts[2]));
-    if (req.method === 'POST' && parts[1] === 'tickets' && parts[3] === 'resolve') return sendJson(res, 200, await handleResolve(parts[2], await readBody(req)));
+    if (req.method === 'POST' && parts[1] === 'tickets' && parts[3] === 'send-reply') return sendJson(res, 200, await withTicketAction(parts[2], 'send-reply', () => handleSendReply(parts[2])));
+    if (req.method === 'POST' && parts[1] === 'tickets' && parts[3] === 'resolve') { const body = await readBody(req); return sendJson(res, 200, await withTicketAction(parts[2], 'resolve', () => handleResolve(parts[2], body))); }
     if (req.method === 'POST' && parts[1] === 'tickets' && parts[3] === 'promote') return sendJson(res, 200, await handlePromote(parts[2], req));
     if (req.method === 'GET' && parts[1] === 'tickets' && parts[3] === 'conversation') return sendJson(res, 200, await handleGetConversation(parts[2]));
-    if (req.method === 'GET' && url.pathname === '/api/conversations') return sendJson(res, 200, await handleListConversations());
+    if (req.method === 'GET' && url.pathname === '/api/conversations') return sendJson(res, 200, await handleListConversations(req));
     if (req.method === 'GET' && url.pathname === '/api/memories') return sendJson(res, 200, await handleListMemories(url.searchParams.get('refresh') === '1'));
-    if (req.method === 'PATCH' && parts[1] === 'memories' && parts[2]) return sendJson(res, 200, await handleUpdateMemory(parts[2], await readBody(req)));
+    if (req.method === 'PATCH' && parts[1] === 'memories' && parts[2]) return sendJson(res, 200, await handleUpdateMemory(req, parts[2], await readBody(req)));
     if (req.method === 'GET' && url.pathname === '/api/metrics') return sendJson(res, 200, await handleMetrics());
     if (req.method === 'POST' && url.pathname === '/api/seed-demo') return sendJson(res, 200, await handleSeedDemo());
 

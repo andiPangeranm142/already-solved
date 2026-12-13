@@ -13,8 +13,8 @@
 // 127.0.0.1:<forwarder port> that pipes to the proxy's IPv6 address:3128
 // (resolved at runtime from https_proxy), and launches Chromium through it
 // with ignoreHTTPSErrors. The app itself runs on localhost; the proxy only
-// matters for Google Fonts, which must load or fall back gracefully.
-// The proxy can be very slow (a fonts request took ~17s on 8 Dec 2026),
+// matters for any outside request the browser makes; fonts are
+// self-hosted. The proxy can be very slow,
 // so the initial page loads allow 90s; every check after that waits on
 // its own selector instead of the network.
 // Forwarder port: QA_FORWARDER_PORT, default 3129. If that port is already
@@ -271,7 +271,7 @@ async function main() {
     await page.screenshot({ path: path.join(SHOTS, 'desktop-memories.png') });
     console.log('F5 timing: first memories visit took ' + (memFirstMs / 1000).toFixed(1) + 's (cold cache)');
 
-    // F5: a second visit within 60s must settle fast from the server
+    // F5: a second visit within the cache TTL must settle fast from the server
     // cache, and the manual Refresh button must still work (it bypasses
     // the cache, so it may take the slow path again).
     await page.click('[data-view="dashboard"]');

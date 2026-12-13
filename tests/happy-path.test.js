@@ -260,7 +260,7 @@ test('happy path against mock Meko: intake to stored resolution', async (t) => {
 
   // Should: edit the stored memory, correction is readable back.
   const correctedText = 'RESOLVED: Checkout button does nothing on Safari\nCustomer: Test Customer | Channel: chat\nSymptoms: Checkout button unresponsive on Safari.\nDiagnosis: Corrected diagnosis.\nFix applied: Set SameSite=None; Secure on the session cookie.\nVerification: Checked on Safari 17.\nOutcome: Resolved.';
-  const updated = await api(base, '/api/memories/' + resolved.ticket.resolution.memoryId, { method: 'PATCH', body: JSON.stringify({ text: correctedText }) });
+  const updated = await api(base, '/api/memories/' + resolved.ticket.resolution.memoryId, { method: 'PATCH', headers: { 'Content-Type': 'application/json', 'x-operator-token': 'test-operator-token' }, body: JSON.stringify({ text: correctedText }) });
   assert.match(updated.memory.text, /Corrected diagnosis/);
   const ticketAfter = await api(base, '/api/tickets/' + ticket.id);
   assert.ok(ticketAfter.ticket.trace.some((s) => s.step === 'memory-corrected'), 'correction is on the trace');
@@ -293,7 +293,7 @@ test('live happy path against real Meko', { skip: !LIVE_KEY }, async (t) => {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'already-solved-live-'));
   const port = 34511;
   const base = 'http://127.0.0.1:' + port;
-  const childEnv = { ...process.env, MEKO_API_KEY: LIVE_KEY, DATA_DIR: dataDir, PORT: String(port) };
+  const childEnv = { ...process.env, MEKO_API_KEY: LIVE_KEY, DATA_DIR: dataDir, PORT: String(port), OPERATOR_TOKEN: 'test-operator-token' };
   delete childEnv.MEKO_ENDPOINT; // the mock test in this file sets it; the live server must reach real Meko
   const proc = spawn('node', ['server/index.js'], {
     cwd: path.join(__dirname, '..'),
@@ -361,7 +361,7 @@ test('live happy path against real Meko', { skip: !LIVE_KEY }, async (t) => {
 
   // Should: correct the stored memory and read the correction back.
   const correctedText = 'RESOLVED: Checkout button does nothing on Safari\nCustomer: Live Test | Channel: chat\nSymptoms: ' + marker + ' Safari checkout dead.\nDiagnosis: Corrected live diagnosis.\nFix applied: Set SameSite=None; Secure on the session cookie.\nVerification: Checked on Safari 17.\nOutcome: Resolved from memory in the live test.';
-  const updated = await api(base, '/api/memories/' + memoryId, { method: 'PATCH', body: JSON.stringify({ text: correctedText }) });
+  const updated = await api(base, '/api/memories/' + memoryId, { method: 'PATCH', headers: { 'Content-Type': 'application/json', 'x-operator-token': 'test-operator-token' }, body: JSON.stringify({ text: correctedText }) });
   assert.match(updated.memory.text, /Corrected live diagnosis/);
   const ticketAfter = await api(base, '/api/tickets/' + ticket.id);
   assert.ok(ticketAfter.ticket.trace.some((s) => s.step === 'memory-corrected'), 'correction is on the trace');
