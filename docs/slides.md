@@ -133,13 +133,14 @@
 
 - Time: about 12 sec. Status: shown.
 - Content:
-  - Proven: `npm test` 74 pass, 1 skip, plus a recorded live happy path against real Meko.
-  - Proven: Playwright mock QA 61/61 pass, desktop 1280px and mobile 390px, 0 app console errors outside injected error states.
+  - Proven: `npm test` 80 pass, 1 skip, plus a recorded live happy path against real Meko.
+  - Proven: Playwright mock QA 64/64 pass, desktop 1280px and mobile 390px, 0 app console errors outside injected error states.
   - Proven: live Meko happy path, seed-01 ~0.74, second ticket finds the stored memory.
   - Proven: 12 seeded demo resolutions, labelled "Demo data", repo public.
+  - Proven: measured learning loop. Proven reuse adds 0.03 to evidence rank, capped at 0.09; a conflict set-aside subtracts 0.04, capped at 0.08. Promoted shared knowledge is read back into search and labelled.
   - One real tester resolved a genuine Safari checkout ticket from memory in under one minute (best match 0.66, 6.8 minutes saved). Not yet proven: no real-team pilot, so team handle-time and first-contact resolution changes are not measured yet.
 - Visual: paper slide. A plain ledger list, two columns in words, not cards: left column headed "Proven" in good green #15803D, right column headed "Not yet proven" in ink soft #57534E. Each proven line carries a small terracotta tick. No fake customer logos, no fake growth chart, no testimonial. The unmeasured numbers are named in full, in ink, so the gap is visible.
-- Speaker notes: "Proven: tests 74 pass with 1 skip, Playwright mock QA 61 of 61, zero app console errors outside injected error states, live against real Meko, and one real tester resolved from memory in under a minute. Not yet proven: no real team, so no measured team handle-time fall yet."
+- Speaker notes: "Proven: tests 80 pass with 1 skip, Playwright mock QA 64 of 64, zero app console errors outside injected error states, live against real Meko, and one real tester resolved from memory in under a minute. Not yet proven: no real team, so no measured team handle-time fall yet."
 
 ## Slide 8 - Business model
 
@@ -305,7 +306,7 @@ Appendix slides are not counted in the 12. Show them only if a judge asks. Do no
   - How does it scale? One datapack per team, so each team's memory is separate by design. The backend is a thin adapter: one module talks to Meko, so a Meko change is a config change, not a rewrite. There is no model dependency in the product, and Meko is open source under Apache 2.0, so self-hosted Meko is a fallback.
   - How do you make money? Three tiers, anchored to sourced prices. Free is $0: 1 agent, 1 datapack, 100 stored memories. Desk is $19 per agent per month, billed annually ($23 monthly): up to 10 agents, unlimited memories. Team is $45 per agent per month, billed annually ($54 monthly): 11 to 50 agents, audit export and admin controls. No per-resolution fee: charging per resolution would tax the value memory creates.
   - What if Zendesk copies the trace? It can, and that is the top threat. Our defense is to ship first, win the Meko-native story, and stay cheap enough that a Zendesk customer keeps us as a sidecar beside its helpdesk instead of waiting for the bundle.
-  - Is the demo real? Yes. The 12 seeded resolutions are labelled demo data, the search runs live against real Meko, the metrics are computed from the session log, and QA records `npm test` 74 pass, 0 fail, 1 skip, a live end-to-end pass, and Playwright mock QA 61 of 61.
+  - Is the demo real? Yes. The 12 seeded resolutions are labelled demo data, the search runs live against real Meko, the metrics are computed from the session log, and QA records `npm test` 80 pass, 0 fail, 1 skip, a live end-to-end pass, and Playwright mock QA 64 of 64.
 - Visual: a plain paper list, one objection per row, question in Calistoga, answer in Inter below it. No extra slides per question.
 - Speaker notes: "Use these only if asked. Keep each answer short, name the number, and stop. Do not read all six on stage."
 
@@ -319,7 +320,7 @@ Appendix slides are not counted in the 12. Show them only if a judge asks. Do no
 - Demo search (live-read on stage; read both scores from the screen, never quote them from memory): recorded seed-01 range about 0.73 to 0.75, next best about 0.32 to 0.35, five shown resolutions. The hosted tester resolution can also match a Safari ticket, so the presenter names the top stored fix exactly as shown. Source: README verified numbers.
 - Demo dashboard (live-read on stage; read minutes saved from the screen, never quote 7 from memory): resolved count moves by one from the hosted tester baseline; read reuse rate from the screen; minutes saved was 7 in the live end-to-end run (0 min handle), 6.8 in the Playwright run (0.2 min), 5.3 in the video run (1.7 min). Formula: max(0, 7 minus handle minutes) per memory-resolved ticket, computed from the session log. Source: docs/qa-report.md and README.md.
 - Conversation turn latency: 7.9 seconds in the Playwright QA run, about 25 to 35 seconds in earlier runs, about 30 seconds as the stated wait. Log polls every 5 seconds for up to 45 seconds. Source: docs/qa-report.md, F1.
-- Tests: `npm test` 74 pass, 0 fail, 1 skip. Playwright mock QA 61/61 pass at desktop 1280px and mobile 390px, scrollWidth 390, with 0 app console errors outside injected error-state responses. A live read-only Playwright pass rendered the hosted desk with GET requests only; host-injected Netlify HUD console noise is disclosed in README.
+- Tests: `npm test` 80 pass, 0 fail, 1 skip. Playwright mock QA 64/64 pass at desktop 1280px and mobile 390px, scrollWidth 390, with 0 app console errors outside injected error-state responses. A live read-only Playwright pass rendered the hosted desk with GET requests only; host-injected Netlify HUD console noise is disclosed in README.
 - Meko: MCP, 57 tools, verified live on 29 Nov 2026. Free tier: 10 datapacks, 100 MB knowledge base storage, 1,000 conversation turns, 10 million Workbench tokens, Standard $25 per month after that. Source: https://docs.mekodata.ai/use-meko/datapacks/
 - Market: TAM $15.6B in 2026 to $38.3B by 2036, 9.4% CAGR: Future Market Insights, via OpenPR, 19 Nov 2026.
 - SAM $2.34B: Estimate, $15.6B x 15%. The 15% share is our assumption, not a sourced figure. Source: pitch.md.

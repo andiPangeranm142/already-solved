@@ -13,6 +13,7 @@ const { createMekoClient, MekoError, isResolutionMemory } = require('./lib/meko'
 const { createTicketStore } = require('./lib/ticket-store');
 const { AGENTS, getAgent, resolveAgentId, isValidAgentId, storedByFromMetadata } = require('./lib/agents');
 const { issueTokens, issueFingerprint, findConflicts } = require('./lib/conflicts');
+const { buildLearningSignals, applyLearningToMatches, knowledgeMatchScore, summarizeLearning } = require('./lib/learning');
 const { computeMetrics, handleMinutesBetween, minutesSavedForTicket, BASELINE_HANDLE_MINUTES } = require('./lib/metrics');
 const { checkRateLimit, getHeader } = require('./lib/rate-limit');
 const { SEED_TICKETS, buildMemoryText } = require('./lib/seed-data');
@@ -430,6 +431,45 @@ async function handleGetTicket(id) {
   return { ticket: publicTicket(ticket) };
 }
 
+function matchFromMemory(memory, ticket, source, score) {
+  const trace = memory.trace || parseMemoryText(memory.text);
+  const attribution = storedByForMatch(memory, resolveAgentId(ticket.agentId));
+  return {
+    memoryId: memory.id,
+    score,
+    rawSimilarityScore: memory.rawSimilarityScore,
+    scoreSource: source === 'knowledge' ? 'knowledge-text' : 'meko-memory-search',
+    source,
+    promoted: source === 'knowledge' || Boolean(memory.promoted),
+    title: trace.title || 'Stored resolution',
+    text: memory.text,
+    trace,
+    metadata: memory.metadata || {},
+    storedByAgent: attribution.storedByAgent,
+    crossAgent: attribution.crossAgent,
+    createdAt: memory.createdAt,
+  };
+}
+
+// Promoted resolutions leave memory_search and become shared knowledge.
+// Read them back through the memories list, score the issue text
+// locally, and merge only clear matches. A failed knowledge read never
+// blocks the main memory search; the trace says it was unavailable.
+async function knowledgeMatches(ticket, query, existingIds) {
+  try {
+    const list = await handleListMemories(false);
+    return (list.memories || [])
+      .filter((memory) => memory.promoted && !existingIds.has(memory.id))
+      .map((memory) => ({ memory, score: knowledgeMatchScore(query, memory) }))
+      .filter((entry) => entry.score >= 0.18)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 5)
+      .map((entry) => matchFromMemory(entry.memory, ticket, 'knowledge', entry.score));
+  } catch {
+    return null;
+  }
+}
+
 async function handleSearchTicket(id) {
   const ticket = await ticketStore().getTicket(id);
   if (!ticket) throw httpError(404, 'NOT_FOUND', 'No ticket with id ' + id + ' exists.', 'Go back to the queue and pick a ticket from the list.');
@@ -443,23 +483,21 @@ async function handleSearchTicket(id) {
   const { results } = await meko.searchMemory({ query, conversationId, limit: 20 });
   // Meko also auto-extracts short notes from conversation turns; those
   // hold no fix, so only stored resolutions are shown as past fixes.
-  const resolutions = results.filter(isResolutionMemory).slice(0, 5);
-  ticket.matches = resolutions.map((m) => {
-    const trace = parseMemoryText(m.text);
-    const attribution = storedByForMatch(m, resolveAgentId(ticket.agentId));
-    return {
-      memoryId: m.id,
-      score: m.score,
-      rawSimilarityScore: m.rawSimilarityScore,
-      title: trace.title || 'Stored resolution',
-      text: m.text,
-      trace,
-      metadata: m.metadata || {},
-      storedByAgent: attribution.storedByAgent,
-      crossAgent: attribution.crossAgent,
-      createdAt: m.createdAt,
-    };
+  const resolutions = results.filter(isResolutionMemory).slice(0, 10);
+  const memoryMatches = resolutions.map((m) => matchFromMemory(m, ticket, 'memory', m.score));
+  const knowledge = await knowledgeMatches(
+    ticket,
+    query,
+    new Set(memoryMatches.map((match) => match.memoryId)),
+  );
+  const signals = buildLearningSignals({
+    tickets: await ticketStore().listTickets(),
+    sessions: await ticketStore().readSessions(),
   });
+  ticket.matches = applyLearningToMatches(
+    [...memoryMatches, ...(knowledge || [])],
+    signals,
+  ).slice(0, 5);
   const top = ticket.matches[0];
   const crossAgentTop = top && top.crossAgent ? top : null;
   // Conflict detection: two stored resolutions about the same issue
@@ -480,12 +518,20 @@ async function handleSearchTicket(id) {
   const conflictNote = ticket.conflicts.length > 0
     ? ' Two stored fixes disagree on this issue (' + ticket.conflicts.length + ' conflict' + (ticket.conflicts.length === 1 ? '' : 's') + '); pick the fix that stands before applying one.'
     : '';
+  const knowledgeNote = knowledge === null
+    ? ' Shared knowledge could not be read back for this search.'
+    : knowledge.length > 0
+      ? ' ' + knowledge.length + ' promoted knowledge fix' + (knowledge.length === 1 ? '' : 'es') + ' read back into the results.'
+      : '';
+  const learningNote = top && top.learning && top.learning.adjustment !== 0
+    ? ' Ranking includes a measured learning adjustment of ' + (top.learning.adjustment > 0 ? '+' : '') + top.learning.adjustment.toFixed(2) + ' from proven reuse and conflict decisions.'
+    : '';
   traceStep(
     ticket,
     'memory-search',
     ticket.matches.length === 0
       ? 'Memory search ran. No past fix matches this ticket.'
-      : 'Memory search found ' + ticket.matches.length + ' past fix' + (ticket.matches.length === 1 ? '' : 'es') + '. Best match: "' + top.title + '" (relevance ' + (top.score === null ? 'n/a' : top.score.toFixed(2)) + ')' + (crossAgentTop ? ', stored by ' + crossAgentTop.storedByAgent.name + ': reuse across agents.' : '.') + conflictNote,
+      : 'Memory search found ' + ticket.matches.length + ' past fix' + (ticket.matches.length === 1 ? '' : 'es') + '. Best match: "' + top.title + '" (relevance ' + (top.score === null ? 'n/a' : top.score.toFixed(2)) + ')' + (crossAgentTop ? ', stored by ' + crossAgentTop.storedByAgent.name + ': reuse across agents.' : '.') + knowledgeNote + learningNote + conflictNote,
     conversationId,
   );
   await ticketStore().saveTicket(ticket);
@@ -495,9 +541,12 @@ async function handleSearchTicket(id) {
 // Shared by apply and conflict resolution: put a stored fix on the
 // ticket, build the draft from it, and record the steps. Does not save
 // the ticket; callers save after adding their own step.
-function applyMemoryToTicket(ticket, memory, score) {
+function applyMemoryToTicket(ticket, memory, score, match) {
   const trace = parseMemoryText(memory.text);
   ticket.appliedMemoryScore = typeof score === 'number' ? score : null;
+  ticket.appliedMemoryRankScore = match && typeof match.rankScore === 'number' ? match.rankScore : null;
+  ticket.appliedMemorySource = match && match.source ? match.source : 'memory';
+  ticket.appliedMemoryLearning = match && match.learning ? match.learning : null;
   const attribution = storedByForMatch(memory, resolveAgentId(ticket.agentId));
   ticket.appliedMemoryId = memory.id;
   ticket.appliedMemoryStoredBy = attribution.storedByAgent;
@@ -528,7 +577,7 @@ async function handleApply(id, body) {
   if (!parseMemoryText(memory.text).fix) {
     throw httpError(400, 'NO_FIX', 'That memory holds no stored fix to apply.', 'Pick a match with a stored fix, or solve the ticket fresh.');
   }
-  applyMemoryToTicket(ticket, memory, match.score);
+  applyMemoryToTicket(ticket, memory, match.score, match);
   await ticketStore().saveTicket(ticket);
   return { ticket };
 }
@@ -563,7 +612,8 @@ async function handleResolveConflict(id, body) {
     throw httpError(404, 'MEMORY_NOT_FOUND', 'Meko could not read that memory. It may have been deleted.', 'Run the memory search again and pick a fix from the fresh results.');
   }
   const member = group.members.find((m) => m.memoryId === body.memoryId);
-  const { trace, attribution } = applyMemoryToTicket(ticket, memory, member ? member.score : null);
+  const match = (ticket.matches || []).find((m) => m.memoryId === body.memoryId);
+  const { trace, attribution } = applyMemoryToTicket(ticket, memory, member ? member.score : null, match);
   const rejected = group.members.filter((m) => m.memoryId !== body.memoryId);
   const chosenBy = attribution.storedByAgent ? ' (stored by ' + attribution.storedByAgent.name + ')' : '';
   traceStep(
@@ -572,6 +622,14 @@ async function handleResolveConflict(id, body) {
     'Conflict resolved: kept "' + (trace.title || memory.id) + '"' + chosenBy + ' and set aside ' + rejected.map((m) => '"' + m.title + '"' + (m.storedByAgent ? ' (stored by ' + m.storedByAgent.name + ')' : '')).join(', ') + '. The draft uses the kept fix.',
     memory.id,
   );
+  ticket.conflictDecisions = [...(ticket.conflictDecisions || []), {
+    type: 'resolved',
+    conflictId: group.id,
+    keptMemoryId: body.memoryId,
+    setAsideMemoryIds: rejected.map((m) => m.memoryId),
+    decidedAt: nowIso(),
+    decidedByAgentId: resolveAgentId(ticket.agentId),
+  }];
   ticket.conflicts = (ticket.conflicts || []).filter((g) => g.id !== group.id);
   ticket.closedConflicts = [...(ticket.closedConflicts || []), group.id];
   await ticketStore().saveTicket(ticket);
@@ -596,6 +654,13 @@ async function handleDismissConflict(id, body) {
     'Not a conflict: ' + group.members.map((m) => '"' + m.title + '"' + (m.storedByAgent ? ' (stored by ' + m.storedByAgent.name + ')' : '')).join(' and ') + ' address different issues after all. The group will not be shown again on this ticket.',
     null,
   );
+  ticket.conflictDecisions = [...(ticket.conflictDecisions || []), {
+    type: 'dismissed',
+    conflictId: group.id,
+    memberMemoryIds: group.memberIds,
+    decidedAt: nowIso(),
+    decidedByAgentId: resolveAgentId(ticket.agentId),
+  }];
   ticket.closedConflicts = [...(ticket.closedConflicts || []), group.id];
   ticket.conflicts = (ticket.conflicts || []).filter((g) => g.id !== group.id);
   await ticketStore().saveTicket(ticket);
@@ -683,6 +748,9 @@ async function handleResolve(id, body) {
       fromMemory,
       appliedMemoryId: ticket.appliedMemoryId || null,
       appliedMemoryScore: typeof ticket.appliedMemoryScore === 'number' ? ticket.appliedMemoryScore : null,
+      appliedMemoryRankScore: typeof ticket.appliedMemoryRankScore === 'number' ? ticket.appliedMemoryRankScore : null,
+      appliedMemorySource: ticket.appliedMemorySource || null,
+      appliedMemoryLearning: ticket.appliedMemoryLearning || null,
       appliedMemoryStoredBy: ticket.appliedMemoryStoredBy || null,
       issueTokens: tokens,
       issueFingerprint: issueFingerprint(tokens),
@@ -704,6 +772,8 @@ async function handleResolve(id, body) {
     resolvedAt,
     fromMemory,
     appliedMemoryScore: typeof ticket.appliedMemoryScore === 'number' ? ticket.appliedMemoryScore : null,
+    appliedMemoryRankScore: typeof ticket.appliedMemoryRankScore === 'number' ? ticket.appliedMemoryRankScore : null,
+    appliedMemorySource: ticket.appliedMemorySource || null,
   };
   await ticketStore().appendSession({
     ticketId: ticket.id,
@@ -713,6 +783,10 @@ async function handleResolve(id, body) {
     handleMinutes,
     fromMemory,
     memoryId,
+    appliedMemoryId: ticket.appliedMemoryId || null,
+    appliedMemoryScore: typeof ticket.appliedMemoryScore === 'number' ? ticket.appliedMemoryScore : null,
+    appliedMemoryRankScore: typeof ticket.appliedMemoryRankScore === 'number' ? ticket.appliedMemoryRankScore : null,
+    appliedMemorySource: ticket.appliedMemorySource || null,
   });
   traceStep(ticket, 'resolution-stored', 'Resolution stored in Meko as a new memory by ' + agent.name + (fromMemory ? ' (solved from memory; ' + minutesSaved + ' min saved).' : ' (solved fresh).'), memoryId);
   await ticketStore().saveTicket(ticket);
@@ -838,7 +912,12 @@ async function handleUpdateMemory(req, id, body) {
 }
 
 async function handleMetrics() {
-  const metrics = computeMetrics(await ticketStore().readSessions());
+  const sessions = await ticketStore().readSessions();
+  const metrics = computeMetrics(sessions);
+  const learning = summarizeLearning(buildLearningSignals({
+    tickets: await ticketStore().listTickets(),
+    sessions,
+  }));
   let mekoCounts = null;
   let mekoError = null;
   if (MEKO_CONFIGURED) {
@@ -858,7 +937,7 @@ async function handleMetrics() {
         : { code: 'MEKO_ERROR', message: String(err.message || err), recovery: 'Check your connection and your Meko key, then try again.' };
     }
   }
-  return { ...metrics, memories: mekoCounts, mekoError };
+  return { ...metrics, learning, memories: mekoCounts, mekoError };
 }
 
 async function handleSeedDemo() {

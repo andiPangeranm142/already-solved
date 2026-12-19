@@ -242,6 +242,11 @@ section { margin-top: var(--space-4); }
 .match-card h4 { font-family: Calistoga, Georgia, serif; font-weight: 400; font-size: 18px; margin: 0 0 var(--space-1); overflow-wrap: anywhere; }
 .match-score { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--accent); }
 .match-score.low { color: var(--warn); }
+.match-rank { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--good); }
+.learning-badges { display: flex; flex-wrap: wrap; gap: 6px; margin: var(--space-1) 0; }
+.learning-badge { display: inline-flex; align-items: center; min-height: 28px; padding: 3px 9px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-warm); color: var(--ink-soft); font-size: 12px; font-weight: 700; }
+.learning-badge.knowledge { border-color: var(--accent); color: var(--accent); }
+.learning-badge.warn { border-color: var(--warn); color: var(--warn); }
 .match-fix { color: var(--ink-soft); overflow-wrap: anywhere; }
 .match-meta { color: var(--ink-faint); font-size: 13px; margin-top: var(--space-2); }
 .match-meta code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12px; }

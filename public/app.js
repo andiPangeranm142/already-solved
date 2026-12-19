@@ -275,9 +275,11 @@ function renderConflicts(t) {
     const options = g.members.map((m) => {
       const storedBy = m.storedByAgent;
       const applied = t.appliedMemoryId === m.memoryId;
+      const match = (t.matches || []).find((entry) => entry.memoryId === m.memoryId) || m;
       return '<div class="conflict-option' + (applied ? ' is-applied' : '') + '">' +
         '<p class="conflict-fix">' + escapeHtml(m.fix || 'No fix text stored.') + '</p>' +
-        '<p class="match-meta">' + (storedBy ? 'Stored by ' + escapeHtml(storedBy.name) + ' · ' : '') + 'relevance ' + (m.score === null ? 'n/a' : m.score.toFixed(2)) + (m.createdAt ? ' · stored ' + escapeHtml(formatTime(m.createdAt)) : '') + '</p>' +
+        '<p class="match-meta">' + (storedBy ? 'Stored by ' + escapeHtml(storedBy.name) + ' · ' : '') + 'relevance ' + (m.score === null ? 'n/a' : m.score.toFixed(2)) + (typeof match.rankScore === 'number' ? ' · evidence rank ' + match.rankScore.toFixed(2) : '') + (m.createdAt ? ' · stored ' + escapeHtml(formatTime(m.createdAt)) : '') + '</p>' +
+        learningBadges(match) +
         '<p class="match-meta">Memory <code>' + escapeHtml(m.memoryId) + '</code></p>' +
         (applied ? '<p class="match-applied">Applied to the draft reply.</p>' : '') +
         (t.status === 'resolved' ? '' : '<button class="btn btn-primary btn-small" type="button" data-action="resolve-conflict" data-conflict-id="' + escapeHtml(g.id) + '" data-memory-id="' + escapeHtml(m.memoryId) + '"' + (applied ? ' disabled' : '') + '>' + (applied ? 'Fix applied' : 'Use this fix') + '</button>') +
@@ -325,6 +327,19 @@ async function dismissConflict(conflictId, button) {
   }
 }
 
+function learningBadges(m) {
+  const learning = m.learning || {};
+  const badges = [];
+  if (m.source === 'knowledge' || m.promoted) badges.push('<span class="learning-badge knowledge">Shared knowledge</span>');
+  if (learning.provenReuse > 0) badges.push('<span class="learning-badge">Proven reuse ×' + learning.provenReuse + '</span>');
+  if (learning.conflictKept > 0) badges.push('<span class="learning-badge">Kept in conflict ×' + learning.conflictKept + '</span>');
+  if (learning.conflictSetAside > 0) badges.push('<span class="learning-badge warn">Set aside in conflict ×' + learning.conflictSetAside + '</span>');
+  if (learning.adjustment) {
+    badges.push('<span class="learning-badge">Rank ' + (learning.adjustment > 0 ? '+' : '') + learning.adjustment.toFixed(2) + '</span>');
+  }
+  return badges.length ? '<p class="learning-badges">' + badges.join(' ') + '</p>' : '';
+}
+
 function renderMatches(t) {
   const box = $('matchesList');
   const note = $('matchesNote');
@@ -338,7 +353,7 @@ function renderMatches(t) {
       : 'Search memory to look for a past fix, or solve this ticket fresh and store the result.') + '</p>';
     return;
   }
-  note.textContent = t.matches.length + ' past fix' + (t.matches.length === 1 ? '' : 'es') + ' found in shared memory. The relevance score shows how closely each one matches this ticket.';
+  note.textContent = t.matches.length + ' past fix' + (t.matches.length === 1 ? '' : 'es') + ' found in shared memory and knowledge. Relevance shows the match; evidence rank adds only measured reuse and conflict outcomes.';
   box.innerHTML = t.matches.map((m) => {
     const low = m.score !== null && m.score < 0.2;
     const demo = m.metadata && m.metadata.demo;
@@ -347,7 +362,8 @@ function renderMatches(t) {
     const crossAgent = m.crossAgent === true;
     return '<article class="match-card' + (applied ? ' is-applied' : '') + '">' +
       '<h4>' + escapeHtml(m.title) + ' ' + (demo ? '<span class="demo-badge">Demo data</span>' : '') + '</h4>' +
-      '<p><span class="match-score' + (low ? ' low' : '') + '">relevance ' + (m.score === null ? 'n/a' : m.score.toFixed(2)) + '</span>' + (low ? ' - low match, read the fix before applying it.' : '') + '</p>' +
+      '<p><span class="match-score' + (low ? ' low' : '') + '">relevance ' + (m.score === null ? 'n/a' : m.score.toFixed(2)) + '</span>' + (typeof m.rankScore === 'number' ? ' <span class="match-rank">evidence rank ' + m.rankScore.toFixed(2) + '</span>' : '') + (low ? ' - low match, read the fix before applying it.' : '') + '</p>' +
+      learningBadges(m) +
       (storedBy ? '<p class="match-stored-by">Stored by ' + escapeHtml(storedBy.name) + (crossAgent ? ' <span class="cross-agent-badge">Cross-agent reuse</span>' : '') + '</p>' : '') +
       (crossAgent ? '<p class="match-cross-note">This fix was stored by another agent. Applying it reuses shared team memory.</p>' : '') +
       '<p class="match-fix">' + escapeHtml(m.trace.fix || m.text.slice(0, 280)) + '</p>' +
@@ -723,6 +739,8 @@ function renderMetrics(data) {
   $('metricTotalResolved').textContent = String(data.totalResolved);
   $('metricMinutesSaved').textContent = String(data.minutesSaved);
   $('metricAvgHandle').textContent = data.avgHandleMinutes === null ? '-' : data.avgHandleMinutes + ' min';
+  $('metricProvenReuse').textContent = data.learning ? String(data.learning.provenReuseEvents) : '-';
+  $('metricConflictDecisions').textContent = data.learning ? String(data.learning.conflictDecisions) : '-';
   if (data.memories) {
     $('metricMemories').textContent = String(data.memories.totalMemories);
     $('metricPromoted').textContent = String(data.memories.promotedMemories);

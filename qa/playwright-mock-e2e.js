@@ -75,7 +75,7 @@ async function main() {
     check('desktop: no Save correction button', !btnTexts.some(t => /Save correction/.test(t)));
 
     // Memories empty state + dashboard empty state
-    await page.click('[data-view="memories"]'); await page.waitForSelector('#memoriesList.matches-empty', { timeout: 10000 });
+    await page.click('[data-view="memories"]'); await page.waitForSelector('#memoriesList .matches-empty', { timeout: 10000 });
     check('desktop: memories empty state', /No memories yet/.test(await page.textContent('#memoriesList')));
     await page.click('[data-view="dashboard"]'); await page.waitForFunction(() => document.getElementById('reuseRateValue').textContent.trim() !== '-', null, { timeout: 10000 }).catch(() => {});
     check('desktop: dashboard renders (empty)', true, 'reuse=' + (await page.textContent('#reuseRateValue')).trim() + ' detail=' + (await page.textContent('#reuseRateDetail')).trim());
@@ -196,6 +196,7 @@ async function main() {
     await page.waitForFunction(() => document.getElementById('reuseRateValue').textContent.includes('%'), null, { timeout: 10000 });
     check('dashboard: reuse rate moves', (await page.textContent('#reuseRateValue')).trim() !== '0%', 'reuse=' + (await page.textContent('#reuseRateValue')).trim() + ' memResolved=' + (await page.textContent('#metricMemoryResolved')).trim());
     check('dashboard: promoted count excludes fix-less probe', (await page.textContent('#metricPromoted')).trim() === '0', 'promoted=' + (await page.textContent('#metricPromoted')).trim());
+    check('dashboard: proven reuse learning event counted', (await page.textContent('#metricProvenReuse')).trim() === '1', 'proven=' + (await page.textContent('#metricProvenReuse')).trim());
     await page.screenshot({ path: path.join(SHOTS, 'mock-desktop-dashboard.png') });
 
     // A ticket with no sent reply must not claim a turn is on its way.
@@ -221,7 +222,7 @@ async function main() {
     // Memories error state + retry
     let failMem = true;
     await page.route('**/api/memories*', async route => { if (failMem) { failMem = false; await route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'MEMORIES_LOADING', message: 'still loading', recovery: 'Wait and press Try again.' } }) }); } else await route.continue(); });
-    await page.click('#refreshMemoriesBtn'); await page.waitForSelector('#memoriesList.list-error', { timeout: 10000 });
+    await page.click('#refreshMemoriesBtn'); await page.waitForSelector('#memoriesList .list-error', { timeout: 10000 });
     check('memories: error state with Try again', /could not be read/.test(await page.textContent('#memoriesList')));
     await page.click('[data-action="reload-memories"]'); await page.waitForSelector('.memory-item', { timeout: 15000 });
     check('memories: Try again recovers', true);
@@ -248,6 +249,11 @@ async function main() {
     // NOTE: operator promote intentionally NOT executed even on mock beyond anon check? It is mock-only, safe to prove:
     const okPromote = await api(BASE, '/api/tickets/' + tid + '/promote', { method: 'POST', headers: { 'x-operator-token': 'mock-operator-local-only' }, body: {} });
     check('operator: correct-token promote works on MOCK only', okPromote.status === 200 && okPromote.body.ticket.promoted === true, String(okPromote.status));
+    const learningTicket = await api(BASE, '/api/tickets', { method: 'POST', body: { title: 'Checkout button does nothing on Safari', customer: 'QA Learning', channel: 'chat', description: 'Customers on Safari click the checkout button and nothing happens. Works fine in Chrome.' } });
+    const learningSearch = await api(BASE, '/api/tickets/' + learningTicket.body.ticket.id + '/search', { method: 'POST', body: {} });
+    const learningMatches = learningSearch.body.matches || [];
+    check('learning: promoted knowledge is read back into search', learningMatches.some(m => m.source === 'knowledge' && m.promoted), JSON.stringify(learningMatches.map(m => [m.source, m.score, m.rankScore])));
+    check('learning: proven seed carries measured rank adjustment', learningMatches.some(m => m.learning && m.learning.provenReuse === 1 && m.learning.adjustment === 0.03), JSON.stringify(learningMatches.map(m => m.learning)));
 
     // ---- Mobile 390 ----
     const mctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
