@@ -444,3 +444,6 @@ input[type="text"], select, textarea { border: 2px solid var(--ink); background:
 .dialog-backdrop { background: rgba(7, 51, 43, 0.72); }
 .toast { background: var(--pine); color: var(--lime); border: 2px solid var(--ink); box-shadow: var(--shadow); font-weight: 700; }
 @media (prefers-reduced-motion: reduce) { .menu-btn span, .btn { transition: none; } }
+
+.weak-override { margin-top: 12px; padding: 12px; border: 2px dashed var(--warn); border-radius: 12px; background: var(--surface-warm); }
+.weak-override p { margin: 0 0 10px; }

@@ -569,6 +569,10 @@ async function handleApply(id, body) {
   if (!match) {
     throw httpError(400, 'NOT_A_MATCH', 'That memory is not in this ticket\'s latest search results.', 'Run the memory search, then pick one of the matches shown.');
   }
+  const isWeak = match.score === null || typeof match.score !== 'number' || match.score < 0.5;
+  if (isWeak && body.weakOverride !== true) {
+    throw httpError(400, 'WEAK_MATCH_OVERRIDE_REQUIRED', 'That match is below the 0.50 confidence gate.', 'Read it first. Apply it only through the explicit weak match override if the symptoms truly match, or solve the ticket fresh.');
+  }
   const conversationId = await ensureConversation(ticket);
   const memory = await meko.getMemory(body.memoryId, conversationId);
   if (!memory || !memory.id) {
@@ -578,6 +582,9 @@ async function handleApply(id, body) {
     throw httpError(400, 'NO_FIX', 'That memory holds no stored fix to apply.', 'Pick a match with a stored fix, or solve the ticket fresh.');
   }
   applyMemoryToTicket(ticket, memory, match.score, match);
+  if (isWeak) {
+    traceStep(ticket, 'weak-match-override', 'Weak match override confirmed by the agent at relevance ' + (typeof match.score === 'number' ? match.score.toFixed(2) : 'n/a') + ', below the 0.50 confidence gate.', memory.id);
+  }
   await ticketStore().saveTicket(ticket);
   return { ticket };
 }

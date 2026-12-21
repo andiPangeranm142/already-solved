@@ -51,3 +51,5 @@ dashboard and tester evidence, proof card, live queue close.
 Subtitles equal narration word for word, maximum two lines, dedicated
 bottom band, no lower-third inside the subtitle band, readable at phone
 size.
+
+Current state note: the published video was recorded before the third tester session on 22 Dec 2026, so its dashboard shot shows 2 resolved tickets and 50% reuse. The live dashboard now shows 3 resolved tickets, 1 from memory and 2 fresh, 33% reuse, and 6.8 minutes saved. Current proof is npm test 87 pass with 1 skip and Playwright mock QA 69/69.

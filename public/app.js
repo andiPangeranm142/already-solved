@@ -18,6 +18,7 @@ const state = {
   resolveFormTicketId: null,
   resolveFormAppliedId: null,
   currentAgent: 'raka',
+  weakOverrideId: null,
   agents: [
     { id: 'raka', name: 'Raka', role: 'Support agent', focus: 'Billing, checkout and account issues' },
     { id: 'maya', name: 'Maya', role: 'Support agent', focus: 'Technical issues, sync and integrations' },
@@ -205,6 +206,7 @@ let selectTicketSeq = 0;
 async function selectTicket(id) {
   const seq = ++selectTicketSeq;
   state.selectedId = id;
+  state.weakOverrideId = null;
   renderTicketList();
   $('ticketEmpty').hidden = true;
   $('ticketDetail').hidden = false;
@@ -380,10 +382,12 @@ function renderMatches(t) {
       '<p class="match-fix">' + escapeHtml(m.trace.fix || m.text.slice(0, 280)) + '</p>' +
       '<p class="match-meta">Memory <code>' + escapeHtml(m.memoryId) + '</code>' + (m.createdAt ? ' · stored ' + escapeHtml(formatTime(m.createdAt)) : '') + '</p>' +
       (applied ? '<p class="match-applied">Applied to the draft reply.</p>' : '') +
-      '<div class="match-actions">' +
-        (t.status === 'resolved' ? '' : '<button class="btn ' + (isWeak && !applied ? 'btn-secondary' : 'btn-primary') + ' btn-small" type="button" data-action="apply" data-memory-id="' + escapeHtml(m.memoryId) + '"' + (applied ? ' disabled' : '') + '>' + (applied ? 'Fix applied' : (isWeak ? 'Apply anyway' : 'Apply this fix')) + '</button>') +
+      (isWeak && !applied && t.status !== 'resolved' && state.weakOverrideId === m.memoryId
+        ? '<div class="weak-override" role="alert"><p><strong>Override a weak match?</strong> Relevance ' + (m.score === null ? 'n/a' : m.score.toFixed(2)) + ' is below the ' + MATCH_CONFIDENCE_THRESHOLD.toFixed(2) + ' gate. Only continue if the symptoms truly match. The override and its score will be recorded on the decision trace.</p><div class="match-actions"><button class="btn btn-primary btn-small" type="button" data-action="confirm-weak-override" data-memory-id="' + escapeHtml(m.memoryId) + '">Yes, apply this weak match</button><button class="btn btn-secondary btn-small" type="button" data-action="cancel-weak-override">Cancel</button></div></div>'
+        : '<div class="match-actions">' +
+        (t.status === 'resolved' ? '' : '<button class="btn ' + (isWeak && !applied ? 'btn-secondary' : 'btn-primary') + ' btn-small" type="button" data-action="' + (isWeak && !applied ? 'request-weak-override' : 'apply') + '" data-memory-id="' + escapeHtml(m.memoryId) + '"' + (applied ? ' disabled' : '') + '>' + (applied ? 'Fix applied' : (isWeak ? 'Apply anyway' : 'Apply this fix')) + '</button>') +
         '<button class="btn btn-secondary btn-small" type="button" data-action="open-memory" data-memory-id="' + escapeHtml(m.memoryId) + '">Open trace</button>' +
-      '</div>' +
+      '</div>') +
       '</article>';
   }).join('');
 }
@@ -430,6 +434,7 @@ const TRACE_LABELS = {
   'conversation-failed': 'Conversation failed',
   'memory-search': 'Memory search',
   'fix-applied': 'Fix applied',
+  'weak-match-override': 'Weak match override',
   'cross-agent-reuse': 'Fix reused across agents',
   'conflict-resolved': 'Conflict resolved',
   'conflict-dismissed': 'Conflict dismissed',
@@ -488,16 +493,17 @@ async function runSearch() {
   }
 }
 
-async function applyMatch(memoryId, button) {
+async function applyMatch(memoryId, button, weakOverride) {
   const t = state.selectedTicket;
   if (!t) return;
   if (setBusy('apply', button, 'Applying fix…')) return;
   try {
-    const data = await api('/api/tickets/' + encodeURIComponent(t.id) + '/apply', { method: 'POST', body: JSON.stringify({ memoryId }) });
+    const data = await api('/api/tickets/' + encodeURIComponent(t.id) + '/apply', { method: 'POST', body: JSON.stringify({ memoryId, weakOverride: weakOverride === true }) });
     state.selectedTicket = data.ticket;
+    state.weakOverrideId = null;
     renderTicketDetail();
     $('draftText').focus({ preventScroll: true });
-    showToast('Fix applied to the draft reply.');
+    showToast(weakOverride ? 'Weak match override applied and recorded on the trace.' : 'Fix applied to the draft reply.');
     clearBusy('apply', button, 'Fix applied', true);
   } catch (err) {
     showToast('Could not apply the fix. ' + err.message + ' ' + (err.recovery || ''));
@@ -756,7 +762,8 @@ function renderMetrics(data) {
     $('metricStoredResolutions').textContent = String(data.memories.memories);
     $('metricMemories').textContent = String(data.memories.totalMemories);
     $('metricPromoted').textContent = String(data.memories.promotedMemories);
-    $('memoryCountNote').textContent = 'Memory counts, read from Meko: ' + data.memories.memories + ' stored resolutions are shown in the Memories tab. Raw Meko records total ' + data.memories.totalMemories + ' = ' + data.memories.regularMemories + ' regular records (stored resolutions plus Meko auto notes from conversation turns) + ' + data.memories.promotedRecords + ' promoted record' + (data.memories.promotedRecords === 1 ? '' : 's') + '. Resolving one ticket can raise the raw total by more than one, because Meko also stores an auto note.';
+    const autoNotes = Math.max(0, data.memories.regularMemories - data.memories.memories);
+    $('memoryCountNote').textContent = 'Memory counts, read from Meko: raw records total ' + data.memories.totalMemories + ' = ' + data.memories.memories + ' stored resolutions shown in the Memories tab + ' + autoNotes + ' Meko auto note' + (autoNotes === 1 ? '' : 's') + ' from conversation turns + ' + data.memories.promotedRecords + ' promoted record' + (data.memories.promotedRecords === 1 ? '' : 's') + '. A promoted record is a hidden Meko record, not automatically a stored resolution. The promoted count above includes only stored resolutions promoted to shared knowledge, so it can read ' + data.memories.promotedMemories + ' while the raw total still includes ' + data.memories.promotedRecords + ' promoted record' + (data.memories.promotedRecords === 1 ? '' : 's') + '. Resolving one ticket can raise the raw total by more than one, because Meko also stores an auto note.';
   } else if (data.mekoError) {
     $('metricStoredResolutions').textContent = 'unavailable';
     $('metricMemories').textContent = 'unavailable';
@@ -953,7 +960,10 @@ document.addEventListener('click', (event) => {
   if (action === 'reload-memories') loadMemories();
   if (action === 'refresh-conversation') refreshConversationLog();
   if (action === 'search-again') runSearch();
-  if (action === 'apply') applyMatch(target.dataset.memoryId, target);
+  if (action === 'apply') applyMatch(target.dataset.memoryId, target, false);
+  if (action === 'request-weak-override') { state.weakOverrideId = target.dataset.memoryId; renderMatches(state.selectedTicket); const confirmBtn = document.querySelector('[data-action="confirm-weak-override"]'); if (confirmBtn) confirmBtn.focus(); }
+  if (action === 'cancel-weak-override') { state.weakOverrideId = null; renderMatches(state.selectedTicket); }
+  if (action === 'confirm-weak-override') applyMatch(target.dataset.memoryId, target, true);
   if (action === 'resolve-conflict') resolveConflict(target.dataset.conflictId, target.dataset.memoryId, target);
   if (action === 'dismiss-conflict') dismissConflict(target.dataset.conflictId, target);
   if (action === 'open-memory') openMemoryDialog(target.dataset.memoryId);

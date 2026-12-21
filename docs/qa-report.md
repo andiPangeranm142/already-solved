@@ -1,7 +1,7 @@
 # QA report, already-solved, recorded run (polish and freeze)
 
 
-> Current status note: this is a dated QA record. Current proof is in README Verified numbers: npm test 84 pass, 0 fail, 1 skip, and Playwright mock QA 64/64. Hosted state now includes two genuine tester resolutions from one tester beside the 12 demo seeds.
+> Current status note: this is a dated QA record. Current proof is in README Verified numbers: npm test 87 pass, 0 fail, 1 skip, and Playwright mock QA 69/69. Hosted state now includes three genuine tester resolutions from one tester beside the 12 demo seeds: 3 resolved, 1 from memory, 2 fresh, 33% reuse, 6.8 minutes saved.
 **Date:** 29 Nov 2026
 **Repo:** https://github.com/andiPangeranm142/already-solved
 **Scope:** repair round 1 of 2. An independent reviewer returned verdict FIX with 7 findings (F1-F7) on the recorded run build (HEAD `208bdb3`). All 7 are fixed below and the whole product was retested from the start, `npm test`, a live happy-path re-verification, and the Playwright end-to-end run, not only the changed parts.

@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const appJs = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
+const serverJs = require('node:fs').readFileSync(path.join(__dirname, '..', 'server', 'index.js'), 'utf8');
 const indexHtml = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
 
 // Real tester evidence behind the gate: a useful match scored 0.66
@@ -30,4 +31,25 @@ test('dashboard explains raw Meko records versus stored resolutions', () => {
   assert.match(indexHtml, /id="memoryCountNote"/);
   assert.match(appJs, /regularMemories/);
   assert.match(appJs, /promotedRecords/);
+});
+
+test('weak override needs an explicit second step in the UI', () => {
+  assert.match(appJs, /request-weak-override/);
+  assert.match(appJs, /confirm-weak-override/);
+  assert.match(appJs, /cancel-weak-override/);
+  assert.match(appJs, /Override a weak match\?/);
+  assert.match(appJs, /weakOverride: weakOverride === true/);
+});
+
+test('server refuses weak apply without explicit override and traces it', () => {
+  assert.match(serverJs, /WEAK_MATCH_OVERRIDE_REQUIRED/);
+  assert.match(serverJs, /body\.weakOverride !== true/);
+  assert.match(serverJs, /weak-match-override/);
+  assert.match(serverJs, /below the 0\.50 confidence gate/);
+});
+
+test('dashboard separates promoted records from promoted stored resolutions', () => {
+  assert.match(indexHtml, /stored resolutions only/);
+  assert.match(appJs, /hidden Meko record, not automatically a stored resolution/);
+  assert.match(appJs, /autoNotes/);
 });

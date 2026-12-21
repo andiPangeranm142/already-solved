@@ -1,7 +1,7 @@
 # Rehearsal, already-solved, ContextCon 2027 Final Demo Day
 
 
-> Current status note: this is a dated rehearsal record. Current demo state is 14 visible stored resolutions, 16 raw Meko records, two resolved tester tickets from one tester, 50% reuse, and 6.8 minutes saved. Do not delete non-seed memories to recreate an old baseline. Current proof is in README Verified numbers.
+> Current status note: this is a dated rehearsal record. Current demo state is 15 visible stored resolutions, 18 raw Meko records, three resolved tester tickets from one tester, 33% reuse, and 6.8 minutes saved. Do not delete non-seed memories to recreate an old baseline. Current proof is in README Verified numbers.
 - **Date of this rehearsal:** 29 Nov 2026
 - **Repo:** https://github.com/andiPangeranm142/already-solved, `main`, HEAD `7789954`
 - **Presenter:** Andi Pangeran Maulana, solo, "Andi's Team"
@@ -105,7 +105,7 @@ Do this in order, the morning of Demo Day, then again 15 minutes before the slot
 - [ ] **Seed check.** `curl -s -X POST http://localhost:3000/api/seed-demo` must return 0 created, 12 skipped. If it creates memories, the datapack was missing seeds, re-check the health and the datapack id.
 - [ ] **Datapack check (the orphan rule).** `curl -s "http://localhost:3000/api/memories?refresh=1"` must show total 12 (the seeds) and rawTotal 13 (12 + PROBE4). Open the Safari ticket, run Search, and confirm seed-01 is the top match with a clear gap over the next best (expected about 0.74 / 0.33) and 5 matches. Exact values vary per run, that is why the pitch reads them live from the screen. If any non-seed resolution outranks seed-01, delete it by id and re-check (see §1).
 - [ ] **Dashboard check.** `curl -s http://localhost:3000/api/metrics` must show all zeros before the demo. If it does not, the DATA_DIR is not fresh, restart with a new empty directory.
-- [ ] **Backup video ready.** `video/demo.mp4`, 143 s (2:23), 1920×1080, 31.5 MB, in the repo and at https://www.youtube.com/watch?v=fqNibkeuGC4. Test-play the first 10 seconds and the dashboard proof shot (2 resolved, 50% reuse, 6.8 min saved) on the machine that will present. Keep the file open in a player, paused at 0:00, in a separate window.
+- [ ] **Backup video ready.** `video/demo.mp4`, 143 s (2:23), 1920×1080, 31.5 MB, in the repo and at https://www.youtube.com/watch?v=fqNibkeuGC4. Test-play the first 10 seconds and the dashboard proof shot, recorded before the third tester session at 2 resolved and 50% reuse, while the live dashboard now shows 3 resolved and 33% reuse, on the machine that will present. Keep the file open in a player, paused at 0:00, in a separate window.
 - [ ] **Tabs open, in order:** (1) the app queue at `http://localhost:3000`, (2) the dashboard (same app, second tab, so Beat 4 is one click, not a navigation), (3) `docs/slides.md` in presenter view (Slide 5 is the demo cue card, audience never sees it), (4) the repo page. Close everything else. Do not open a terminal on stage.
 - [ ] **One live read-through with a stopwatch.** Read the pitch aloud once, end to end, at stage pace. Target 244 s (Run 1). If it runs over 272 s, apply Cut 1 from §2.
 - [ ] **Slide 4 screenshots.** The three screenshots named on Slide 4 (queue, ticket detail, dashboard) are capture instructions, not files, capture them from the live app and check each one before Demo Day.

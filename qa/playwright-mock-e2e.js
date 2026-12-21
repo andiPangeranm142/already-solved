@@ -150,6 +150,20 @@ async function main() {
     await page.waitForSelector('.match-card', { timeout: 15000 });
     await page.waitForTimeout(300);
     check('resolve form: resets on new ticket (no leak)', !(await page.inputValue('#resolveFix')).includes('MANUAL EDIT'), JSON.stringify(await page.inputValue('#resolveFix')));
+    // Weak match override: first click must not apply, cancel restores,
+    // explicit confirm applies and traces the override.
+    const weakBtn = page.locator('[data-action="request-weak-override"]').first();
+    check('weak override: weak match offered only as Apply anyway', await weakBtn.count() > 0 && /Apply anyway/.test(await weakBtn.textContent()));
+    await weakBtn.click();
+    await page.waitForSelector('.weak-override', { timeout: 10000 });
+    check('weak override: first click shows warning and does not apply', /Override a weak match/.test(await page.textContent('.weak-override')) && (await page.inputValue('#draftText')) === '');
+    await page.click('[data-action="cancel-weak-override"]');
+    check('weak override: cancel restores Apply anyway', await page.locator('[data-action="request-weak-override"]').count() > 0 && await page.locator('.weak-override').count() === 0);
+    await page.locator('[data-action="request-weak-override"]').first().click();
+    await page.click('[data-action="confirm-weak-override"]');
+    await page.waitForFunction(() => /Weak match override/.test(document.getElementById('traceSpine').textContent), null, { timeout: 10000 });
+    check('weak override: confirm applies and trace records override', (await page.inputValue('#draftText')).length > 0 && /below the 0\.50 confidence gate/.test(await page.textContent('#traceSpine')));
+
     // Back to first ticket: form resets to applied fix, manual edit gone (by design: ticket changed)
     await page.locator('.ticket-row', { hasText: 'Checkout button' }).first().click();
     await page.waitForFunction(() => document.getElementById('ticketTitle').textContent.includes('Checkout'), null, { timeout: 10000 });
@@ -196,6 +210,7 @@ async function main() {
     await page.waitForFunction(() => document.getElementById('reuseRateValue').textContent.includes('%'), null, { timeout: 10000 });
     check('dashboard: reuse rate moves', (await page.textContent('#reuseRateValue')).trim() !== '0%', 'reuse=' + (await page.textContent('#reuseRateValue')).trim() + ' memResolved=' + (await page.textContent('#metricMemoryResolved')).trim());
     check('dashboard: promoted count excludes fix-less probe', (await page.textContent('#metricPromoted')).trim() === '0', 'promoted=' + (await page.textContent('#metricPromoted')).trim());
+    check('dashboard: promoted record versus stored resolution explained', /hidden Meko record, not automatically a stored resolution/.test(await page.textContent('#memoryCountNote')), (await page.textContent('#memoryCountNote')).slice(0,180));
     check('dashboard: proven reuse learning event counted', (await page.textContent('#metricProvenReuse')).trim() === '1', 'proven=' + (await page.textContent('#metricProvenReuse')).trim());
     await page.screenshot({ path: path.join(SHOTS, 'mock-desktop-dashboard.png') });
 
