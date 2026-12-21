@@ -24,7 +24,7 @@ scores and dashboard numbers from the recording screen.
 Use exact output from recording day. Current recorded proof at package
 preparation:
 
-- npm test: 80 pass, 0 fail, 1 skip.
+- npm test: 84 pass, 0 fail, 1 skip.
 - Playwright mock QA: 64/64 pass, desktop and mobile.
 - Live desk: real Meko search, apply, send, resolve, cross-agent reuse,
   and conflict choice shown in the capture.

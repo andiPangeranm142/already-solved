@@ -148,12 +148,14 @@
         <div class="metric-row"><span class="metric-name">Tickets resolved in total</span><span class="metric-value" id="metricTotalResolved">-</span></div>
         <div class="metric-row"><span class="metric-name">Minutes saved</span><span class="metric-value" id="metricMinutesSaved">-</span></div>
         <div class="metric-row"><span class="metric-name">Average handle time</span><span class="metric-value" id="metricAvgHandle">-</span></div>
-        <div class="metric-row"><span class="metric-name">Memories in Meko (including Meko's auto notes)</span><span class="metric-value" id="metricMemories">-</span></div>
+        <div class="metric-row"><span class="metric-name">Stored resolutions shown in the Memories tab</span><span class="metric-value" id="metricStoredResolutions">-</span></div>
+        <div class="metric-row"><span class="metric-name">Raw records in Meko (stored resolutions, Meko auto notes, and promoted records)</span><span class="metric-value" id="metricMemories">-</span></div>
         <div class="metric-row"><span class="metric-name">Stored resolutions promoted to shared knowledge</span><span class="metric-value" id="metricPromoted">-</span></div>
         <div class="metric-row"><span class="metric-name">Proven reuse events that adjust ranking</span><span class="metric-value" id="metricProvenReuse">-</span></div>
         <div class="metric-row"><span class="metric-name">Conflict decisions recorded</span><span class="metric-value" id="metricConflictDecisions">-</span></div>
       </div>
       <p class="dashboard-note">Learning is measured, not guessed: each proven reuse adds 0.03 to a fix rank, capped at 0.09. A fix set aside in a conflict loses 0.04, capped at 0.08. Relevance stays visible beside the adjusted rank.</p>
+      <p class="dashboard-note" id="memoryCountNote"></p>
       <p class="dashboard-note" id="dashboardNote"></p>
       <p class="dashboard-error" id="dashboardError" hidden></p>
     </div>

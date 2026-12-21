@@ -1,7 +1,7 @@
 # Rehearsal, already-solved, ContextCon 2027 Final Demo Day
 
 
-> Current status note: this is a dated rehearsal record. Current demo state is 13 visible stored resolutions, 14 raw Meko records, one resolved tester ticket, 100% reuse, and 6.8 minutes saved. Do not delete non-seed memories to recreate an old baseline. Current proof is in README Verified numbers.
+> Current status note: this is a dated rehearsal record. Current demo state is 14 visible stored resolutions, 16 raw Meko records, two resolved tester tickets from one tester, 50% reuse, and 6.8 minutes saved. Do not delete non-seed memories to recreate an old baseline. Current proof is in README Verified numbers.
 - **Date of this rehearsal:** 29 Nov 2026
 - **Repo:** https://github.com/andiPangeranm142/already-solved, `main`, HEAD `7789954`
 - **Presenter:** Andi Pangeran Maulana, solo, "Andi's Team"

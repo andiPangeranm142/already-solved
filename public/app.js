@@ -340,6 +340,13 @@ function learningBadges(m) {
   return badges.length ? '<p class="learning-badges">' + badges.join(' ') + '</p>' : '';
 }
 
+// Confidence gate for presenting a match as ready to apply. Real
+// tester evidence: a useful match scored 0.66, a wrong match scored
+// 0.35, and the conflict relevance gate already uses 0.5. Matches
+// below the gate stay readable for audit, but they are labelled weak
+// and never offered with the primary Apply action.
+const MATCH_CONFIDENCE_THRESHOLD = 0.5;
+
 function renderMatches(t) {
   const box = $('matchesList');
   const note = $('matchesNote');
@@ -353,16 +360,20 @@ function renderMatches(t) {
       : 'Search memory to look for a past fix, or solve this ticket fresh and store the result.') + '</p>';
     return;
   }
-  note.textContent = t.matches.length + ' past fix' + (t.matches.length === 1 ? '' : 'es') + ' found in shared memory and knowledge. Relevance shows the match; evidence rank adds only measured reuse and conflict outcomes.';
+  const strong = t.matches.filter((m) => m.score !== null && m.score >= MATCH_CONFIDENCE_THRESHOLD);
+  const weak = t.matches.length - strong.length;
+  note.textContent = strong.length === 0
+    ? 'No match is strong enough to apply. The closest past fixes are below the ' + MATCH_CONFIDENCE_THRESHOLD.toFixed(2) + ' confidence gate, so they are shown for reading only. Solve this ticket as a new issue and store the result.'
+    : strong.length + ' past fix' + (strong.length === 1 ? '' : 'es') + ' strong enough to apply' + (weak > 0 ? ', plus ' + weak + ' weak match' + (weak === 1 ? '' : 'es') + ' below the ' + MATCH_CONFIDENCE_THRESHOLD.toFixed(2) + ' confidence gate shown for reading only' : '') + '. Relevance shows the match; evidence rank adds only measured reuse and conflict outcomes.';
   box.innerHTML = t.matches.map((m) => {
-    const low = m.score !== null && m.score < 0.2;
+    const isWeak = m.score === null || m.score < MATCH_CONFIDENCE_THRESHOLD;
     const demo = m.metadata && m.metadata.demo;
     const applied = t.appliedMemoryId === m.memoryId;
     const storedBy = m.storedByAgent;
     const crossAgent = m.crossAgent === true;
-    return '<article class="match-card' + (applied ? ' is-applied' : '') + '">' +
-      '<h4>' + escapeHtml(m.title) + ' ' + (demo ? '<span class="demo-badge">Demo data</span>' : '') + '</h4>' +
-      '<p><span class="match-score' + (low ? ' low' : '') + '">relevance ' + (m.score === null ? 'n/a' : m.score.toFixed(2)) + '</span>' + (typeof m.rankScore === 'number' ? ' <span class="match-rank">evidence rank ' + m.rankScore.toFixed(2) + '</span>' : '') + (low ? ' - low match, read the fix before applying it.' : '') + '</p>' +
+    return '<article class="match-card' + (applied ? ' is-applied' : '') + (isWeak && !applied ? ' is-weak' : '') + '">' +
+      '<h4>' + escapeHtml(m.title) + ' ' + (demo ? '<span class="demo-badge">Demo data</span>' : '') + (isWeak ? ' <span class="weak-badge">Weak match</span>' : '') + '</h4>' +
+      '<p><span class="match-score' + (isWeak ? ' low' : '') + '">relevance ' + (m.score === null ? 'n/a' : m.score.toFixed(2)) + '</span>' + (typeof m.rankScore === 'number' ? ' <span class="match-rank">evidence rank ' + m.rankScore.toFixed(2) + '</span>' : '') + (isWeak ? ' - below the ' + MATCH_CONFIDENCE_THRESHOLD.toFixed(2) + ' confidence gate. Read it if useful, but do not apply it unless the symptoms truly match.' : '') + '</p>' +
       learningBadges(m) +
       (storedBy ? '<p class="match-stored-by">Stored by ' + escapeHtml(storedBy.name) + (crossAgent ? ' <span class="cross-agent-badge">Cross-agent reuse</span>' : '') + '</p>' : '') +
       (crossAgent ? '<p class="match-cross-note">This fix was stored by another agent. Applying it reuses shared team memory.</p>' : '') +
@@ -370,7 +381,7 @@ function renderMatches(t) {
       '<p class="match-meta">Memory <code>' + escapeHtml(m.memoryId) + '</code>' + (m.createdAt ? ' · stored ' + escapeHtml(formatTime(m.createdAt)) : '') + '</p>' +
       (applied ? '<p class="match-applied">Applied to the draft reply.</p>' : '') +
       '<div class="match-actions">' +
-        (t.status === 'resolved' ? '' : '<button class="btn btn-primary btn-small" type="button" data-action="apply" data-memory-id="' + escapeHtml(m.memoryId) + '"' + (applied ? ' disabled' : '') + '>' + (applied ? 'Fix applied' : 'Apply this fix') + '</button>') +
+        (t.status === 'resolved' ? '' : '<button class="btn ' + (isWeak && !applied ? 'btn-secondary' : 'btn-primary') + ' btn-small" type="button" data-action="apply" data-memory-id="' + escapeHtml(m.memoryId) + '"' + (applied ? ' disabled' : '') + '>' + (applied ? 'Fix applied' : (isWeak ? 'Apply anyway' : 'Apply this fix')) + '</button>') +
         '<button class="btn btn-secondary btn-small" type="button" data-action="open-memory" data-memory-id="' + escapeHtml(m.memoryId) + '">Open trace</button>' +
       '</div>' +
       '</article>';
@@ -742,16 +753,22 @@ function renderMetrics(data) {
   $('metricProvenReuse').textContent = data.learning ? String(data.learning.provenReuseEvents) : '-';
   $('metricConflictDecisions').textContent = data.learning ? String(data.learning.conflictDecisions) : '-';
   if (data.memories) {
+    $('metricStoredResolutions').textContent = String(data.memories.memories);
     $('metricMemories').textContent = String(data.memories.totalMemories);
     $('metricPromoted').textContent = String(data.memories.promotedMemories);
+    $('memoryCountNote').textContent = 'Memory counts, read from Meko: ' + data.memories.memories + ' stored resolutions are shown in the Memories tab. Raw Meko records total ' + data.memories.totalMemories + ' = ' + data.memories.regularMemories + ' regular records (stored resolutions plus Meko auto notes from conversation turns) + ' + data.memories.promotedRecords + ' promoted record' + (data.memories.promotedRecords === 1 ? '' : 's') + '. Resolving one ticket can raise the raw total by more than one, because Meko also stores an auto note.';
   } else if (data.mekoError) {
+    $('metricStoredResolutions').textContent = 'unavailable';
     $('metricMemories').textContent = 'unavailable';
     $('metricPromoted').textContent = 'unavailable';
+    $('memoryCountNote').textContent = '';
     $('dashboardError').hidden = false;
     $('dashboardError').textContent = 'Memory counts could not be read: ' + data.mekoError.message + ' ' + (data.mekoError.recovery || '');
   } else {
+    $('metricStoredResolutions').textContent = '-';
     $('metricMemories').textContent = '-';
     $('metricPromoted').textContent = '-';
+    $('memoryCountNote').textContent = '';
   }
 }
 

@@ -146,7 +146,7 @@
       <div class="figcap">Decision trace: every step, in order.</div>
     </div>
   </div>
-  <p class="small" style="margin-top:10px;">Live demo, hosted: https://already-solved.netlify.app, two agents, one shared Meko memory. Staged screenshots captured 6 Dec 2026 from the live app. They show the product surfaces, not the current hosted tester state. Current hosted state is 13 visible stored resolutions and one resolved tester ticket.</p>
+  <p class="small" style="margin-top:10px;">Live demo, hosted: https://already-solved.netlify.app, two agents, one shared Meko memory. Staged screenshots captured 6 Dec 2026 from the live app. They show the product surfaces, not the current hosted tester state. Current hosted state is 14 visible stored resolutions and two resolved tester tickets from one tester.</p>
   <div class="foot"><span class="brand">already-solved</span><span>ContextCon 2027 &middot; 04 / 17</span></div>
 </section>
 
@@ -161,7 +161,7 @@
     <div class="beat"><b>Beat 3 &middot; Trace and apply (~25 sec):</b> read the trace, click &ldquo;Apply this fix&rdquo;, edit one line, send.</div>
     <div class="beat" style="margin-bottom:0;"><b>Beat 4 &middot; Resolve and store (~25 sec):</b> mark resolved and store, dashboard moves from the count on screen to one more resolved ticket. Read reuse rate and minutes saved from the screen, then a second identical ticket finds the stored memory.</div>
   </div>
-  <p class="small" style="margin-top:12px;">Open the hosted demo, https://already-solved.netlify.app; 12 labelled demo resolutions plus one genuine tester resolution already in Meko, 13 visible stored resolutions in total. No terminal, no login screen, no code on stage.</p>
+  <p class="small" style="margin-top:12px;">Open the hosted demo, https://already-solved.netlify.app; 12 labelled demo resolutions plus two genuine tester resolutions from one tester already in Meko, 14 visible stored resolutions in total. No terminal, no login screen, no code on stage.</p>
   <div class="foot"><span class="brand">already-solved</span><span>ContextCon 2027 &middot; 05 / 17</span></div>
 </section>
 
@@ -191,12 +191,12 @@
     <div class="col">
       <p><span class="pill green">Proven</span></p>
       <ul>
-        <li><span class="check">&#10003;</span> <code>npm test</code> <b>80 pass, 1 skip</b>, plus a recorded live happy path against real Meko</li>
+        <li><span class="check">&#10003;</span> <code>npm test</code> <b>84 pass, 1 skip</b>, plus a recorded live happy path against real Meko</li>
         <li><span class="check">&#10003;</span> Playwright mock QA <b>64/64 pass</b>, desktop 1280px and mobile 390px, 0 app console errors outside injected error states</li>
         <li><span class="check">&#10003;</span> Live Meko happy path, seed-01 ~0.74; second ticket finds the stored memory</li>
         <li><span class="check">&#10003;</span> 12 seeded demo resolutions, labelled &ldquo;Demo data&rdquo;; repo public</li>
         <li><span class="check">&#10003;</span> Measured learning: proven reuse and conflict outcomes adjust evidence rank within fixed caps; promoted knowledge is read back into search</li>
-        <li><span class="check">&#10003;</span> One real tester resolved from memory in under one minute (match 0.66, 6.8 minutes saved)</li>
+        <li><span class="check">&#10003;</span> One real tester resolved from memory in under one minute (match 0.66, 6.8 minutes saved); a second session from the same tester solved fresh when the best match scored 0.35, and matches below 0.50 relevance are now marked weak</li>
       </ul>
     </div>
     <div class="col">
@@ -399,7 +399,7 @@
     <li><b>Handle time</b> starts at intake, against a 7-minute baseline, clamped at zero. Only tickets solved from memory count toward minutes saved.</li>
     <li><b>Meko auto notes</b> carry no fix, so they stay out of the past-fix list, but they count in the dashboard total, labelled as such.</li>
     <li><b>Out of scope by design:</b> no email ingestion, live chat, voice, multi-channel, SSO / roles beyond Meko datapack roles, billing, multiple workspaces, model choice.</li>
-    <li><b>Seed data is invented</b> and labelled &ldquo;Demo data&rdquo;. One genuine tester ticket sits beside the seeds; one tester is not a pilot.</li>
+    <li><b>Seed data is invented</b> and labelled &ldquo;Demo data&rdquo;. Two genuine tester tickets from one tester sit beside the seeds; one tester is not a pilot.</li>
   </ul>
     </div>
   </div>
@@ -433,7 +433,7 @@
     <li><b>How does it scale?</b> One datapack per team, so each team&rsquo;s memory is separate by design. The backend is a thin adapter: one module talks to Meko. No model dependency; Meko is open source under Apache 2.0, so self-hosted Meko is a fallback.</li>
     <li><b>How do you make money?</b> Three tiers, anchored to sourced prices. Free $0, Desk $19 / agent / mo, Team $45 / agent / mo. No per-resolution fee: charging per resolution would tax the value memory creates.</li>
     <li><b>What if Zendesk copies the trace?</b> It can, and that is the top threat. Our defense: ship first, win the Meko-native story, and stay cheap enough that a Zendesk customer keeps us as a sidecar beside its helpdesk.</li>
-    <li><b>Is the demo real?</b> Yes. The 12 seeded resolutions are labelled demo data, the search runs live against real Meko, metrics are computed from the session log, and QA records <code>npm test</code> 80 pass (1 skip), Playwright mock QA 64/64, and a live read-only pass.</li>
+    <li><b>Is the demo real?</b> Yes. The 12 seeded resolutions are labelled demo data, the search runs live against real Meko, metrics are computed from the session log, and QA records <code>npm test</code> 84 pass (1 skip), Playwright mock QA 64/64, and a live read-only pass.</li>
   </ul>
   <div class="foot"><span class="brand">already-solved</span><span>Appendix A5 &middot; 17 / 17</span></div>
 </section>

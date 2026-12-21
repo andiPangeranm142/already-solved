@@ -239,6 +239,8 @@ section { margin-top: var(--space-4); }
 .match-card { border: 1px solid var(--line); border-radius: var(--radius-card); padding: var(--space-3); margin-bottom: var(--space-2); background: var(--surface); }
 .match-card:hover { border-color: var(--ink-faint); }
 .match-card.is-applied { border-color: var(--good); background: var(--good-wash); }
+.match-card.is-weak { border-style: dashed; background: var(--surface-warm); opacity: 0.82; }
+.weak-badge { display: inline-flex; align-items: center; min-height: 24px; padding: 2px 8px; border: 1px solid var(--warn); border-radius: 999px; color: var(--warn); font-family: Inter, system-ui, sans-serif; font-size: 12px; font-weight: 700; vertical-align: middle; }
 .match-card h4 { font-family: Calistoga, Georgia, serif; font-weight: 400; font-size: 18px; margin: 0 0 var(--space-1); overflow-wrap: anywhere; }
 .match-score { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--accent); }
 .match-score.low { color: var(--warn); }
