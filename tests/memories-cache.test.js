@@ -11,6 +11,7 @@
 'use strict';
 
 const test = require('node:test');
+const crypto = require('node:crypto');
 const assert = require('node:assert/strict');
 const http = require('node:http');
 const fs = require('node:fs');
@@ -27,6 +28,7 @@ function sseResult(id, textObj) {
 
 function createMockMeko() {
   const memories = new Map();
+  const artifacts = new Map();
   const conversations = new Map();
   const calls = { getAll: 0 };
   let convSeq = 0;
@@ -110,6 +112,18 @@ function createMockMeko() {
         if (m) m.text = args.text;
         return send({ status: 'updated', memory_id: args.memory_id });
       }
+      if (name === 'artifact_put') {
+        const bytes = Buffer.from(args.content_base64 || '', 'base64');
+        const hash = crypto.createHash('sha256').update(bytes).digest('hex');
+        artifacts.set(hash, { artifact_id: 'artifact-' + hash.slice(0, 12), content_hash: hash, filename: args.filename, content_type: args.content_type, size_bytes: bytes.length, stored_in: 'db', content_base64: args.content_base64 });
+        const stored = artifacts.get(hash);
+        return send({ artifact_id: stored.artifact_id, content_hash: hash, filename: stored.filename, content_type: stored.content_type, size_bytes: stored.size_bytes, stored_in: 'db' });
+      }
+      if (name === 'artifact_get') {
+        const stored = artifacts.get(args.content_hash);
+        if (!stored) return send({ error: 'ARTIFACT_NOT_FOUND' });
+        return send(stored);
+      }
       if (name === 'memory_promote') {
         for (const id of args.memory_ids || []) {
           const m = memories.get(id);
@@ -138,7 +152,7 @@ function createMockMeko() {
 }
 
 async function api(base, path, options) {
-  const res = await fetch(base + path, { headers: { 'Content-Type': 'application/json' }, ...options });
+  const res = await fetch(base + path, { ...options, headers: { 'Content-Type': 'application/json', 'x-sandbox-session': 'test-sandbox-session-0001', ...((options && options.headers) || {}) } });
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error('HTTP ' + res.status + ' ' + path + ': ' + JSON.stringify(body.error || body).slice(0, 300));
   return body;
@@ -146,7 +160,7 @@ async function api(base, path, options) {
 
 async function apiRaw(base, path, options) {
   const started = Date.now();
-  const res = await fetch(base + path, { headers: { 'Content-Type': 'application/json' }, ...options });
+  const res = await fetch(base + path, { ...options, headers: { 'Content-Type': 'application/json', 'x-sandbox-session': 'test-sandbox-session-0001', ...((options && options.headers) || {}) } });
   const body = await res.json().catch(() => ({}));
   return { status: res.status, body, ms: Date.now() - started };
 }
@@ -157,6 +171,7 @@ async function startServer(t, mock, env) {
   process.env.MEKO_ENDPOINT = 'http://127.0.0.1:' + mock.port + '/mcp';
   process.env.DATA_DIR = dataDir;
   delete process.env.MEKO_DATAPACK_ID;
+  process.env.OPERATOR_TOKEN = 'test-operator-token';
   if (env && env.ttlMs !== undefined) process.env.MEMORIES_CACHE_TTL_MS = String(env.ttlMs);
   else delete process.env.MEMORIES_CACHE_TTL_MS;
   if (env && env.timeoutMs !== undefined) process.env.MEMORIES_FETCH_TIMEOUT_MS = String(env.timeoutMs);
@@ -182,7 +197,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 test('second GET /api/memories is served from cache', async (t) => {
   const mock = await createMockMeko();
   const base = await startServer(t, mock);
-  const seeded = await api(base, '/api/seed-demo', { method: 'POST', body: '{}' });
+  const seeded = await api(base, '/api/seed-demo', { method: 'POST', body: '{}', headers: { 'x-operator-token': 'test-operator-token' } });
   assert.equal(seeded.created.length, 12, 'all 12 demo seeds stored in the mock');
   const afterSeed = mock.calls.getAll;
   const first = await api(base, '/api/memories');
@@ -199,7 +214,7 @@ test('second GET /api/memories is served from cache', async (t) => {
 test('stale cache is served immediately while a background refresh runs', async (t) => {
   const mock = await createMockMeko();
   const base = await startServer(t, mock, { ttlMs: 600 });
-  await api(base, '/api/seed-demo', { method: 'POST', body: '{}' });
+  await api(base, '/api/seed-demo', { method: 'POST', body: '{}', headers: { 'x-operator-token': 'test-operator-token' } });
   const first = await api(base, '/api/memories');
   assert.equal(first.total, 12);
   const callsAfterFirst = mock.calls.getAll;
@@ -219,7 +234,7 @@ test('stale cache is served immediately while a background refresh runs', async 
 test('?refresh=1 forces a live read', async (t) => {
   const mock = await createMockMeko();
   const base = await startServer(t, mock);
-  await api(base, '/api/seed-demo', { method: 'POST', body: '{}' });
+  await api(base, '/api/seed-demo', { method: 'POST', body: '{}', headers: { 'x-operator-token': 'test-operator-token' } });
   await api(base, '/api/memories');
   const callsAfterFirst = mock.calls.getAll;
   const refreshed = await api(base, '/api/memories?refresh=1');
@@ -244,7 +259,7 @@ test('a slow Meko fetch returns a fast 503 instead of hanging', async (t) => {
 test('a timed-out refresh falls back to the stale list', async (t) => {
   const mock = await createMockMeko();
   const base = await startServer(t, mock, { ttlMs: 600, timeoutMs: 1500 });
-  await api(base, '/api/seed-demo', { method: 'POST', body: '{}' });
+  await api(base, '/api/seed-demo', { method: 'POST', body: '{}', headers: { 'x-operator-token': 'test-operator-token' } });
   const first = await api(base, '/api/memories');
   assert.equal(first.total, 12);
   await sleep(800); // cache is now stale
@@ -263,16 +278,16 @@ test('a timed-out refresh falls back to the stale list', async (t) => {
 test('resolving a ticket invalidates the cache', async (t) => {
   const mock = await createMockMeko();
   const base = await startServer(t, mock);
-  await api(base, '/api/seed-demo', { method: 'POST', body: '{}' });
+  await api(base, '/api/seed-demo', { method: 'POST', body: '{}', headers: { 'x-operator-token': 'test-operator-token' } });
   const first = await api(base, '/api/memories');
   assert.equal(first.total, 12);
   const callsAfterFirst = mock.calls.getAll;
   const created = await api(base, '/api/tickets', {
     method: 'POST',
-    body: JSON.stringify({ title: 'VPN drops every hour', customer: 'Test Customer', channel: 'chat', description: 'The office VPN disconnects about once an hour.' }),
+    body: JSON.stringify({ title: 'VPN drops every hour', customer: 'Test Customer', channel: 'chat', description: 'The office VPN disconnects about once an hour.', scope: 'hosted' }), headers: { 'x-operator-token': 'test-operator-token' },
   });
   const resolved = await api(base, '/api/tickets/' + created.ticket.id + '/resolve', {
-    method: 'POST',
+    method: 'POST', headers: { 'x-operator-token': 'test-operator-token' },
     body: JSON.stringify({ fix: 'Replaced the failing VPN gateway.', diagnosis: 'Gateway hardware fault.', verification: 'VPN stayed up for 24 hours.', outcome: 'Resolved.' }),
   });
   assert.ok(resolved.ticket.resolution.memoryId, 'resolve stored a memory');

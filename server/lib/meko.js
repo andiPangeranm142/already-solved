@@ -445,6 +445,56 @@ function createMekoClient(options) {
       return parsed;
     },
 
+    // Artifacts are whole files in the datapack, content-addressed by
+    // SHA-256. Verified live 22 Dec 2026: artifact_put requires
+    // filename, content_base64, content_type, conversation_id and
+    // returns artifact_id, content_hash, size_bytes, stored_in.
+    // artifact_get requires content_hash and conversation_id and
+    // returns the same fields plus content_base64 for files under
+    // 1 MB. Decision packets are a few KB, so they stay inline.
+    async putArtifact({ filename, content, contentType, conversationId }) {
+      const bytes = Buffer.isBuffer(content) ? content : Buffer.from(String(content), 'utf8');
+      const { parsed } = await callTool('artifact_put', withDatapack({
+        filename,
+        content_base64: bytes.toString('base64'),
+        content_type: contentType || 'application/octet-stream',
+        conversation_id: conversationId,
+        agent_id: agentId,
+      }));
+      const hash = parsed && (parsed.content_hash || parsed.hash || parsed.artifact_hash);
+      if (!hash) throw new MekoError('MEKO_ERROR', 'Meko stored the artifact but returned no content hash.', 'Try resolving again; uploading the same packet returns the same hash.');
+      return {
+        artifactId: parsed.artifact_id || null,
+        contentHash: hash,
+        filename: parsed.filename || filename,
+        contentType: parsed.content_type || contentType || null,
+        sizeBytes: typeof parsed.size_bytes === 'number' ? parsed.size_bytes : bytes.length,
+        storedIn: parsed.stored_in || null,
+      };
+    },
+
+    async getArtifact(contentHash, conversationId) {
+      const { parsed } = await callTool('artifact_get', withDatapack({
+        content_hash: contentHash,
+        conversation_id: conversationId,
+        agent_id: agentId,
+      }));
+      if (!parsed || typeof parsed !== 'object') {
+        throw new MekoError('MEKO_ERROR', 'Meko returned no artifact content.', 'Check the packet hash and try again.');
+      }
+      const encoded = parsed.content_base64 || parsed.content_base64_large || '';
+      const content = encoded ? Buffer.from(encoded, 'base64').toString('utf8') : (parsed.text || parsed.content || '');
+      return {
+        artifactId: parsed.artifact_id || null,
+        contentHash: parsed.content_hash || contentHash,
+        filename: parsed.filename || null,
+        contentType: parsed.content_type || null,
+        sizeBytes: typeof parsed.size_bytes === 'number' ? parsed.size_bytes : Buffer.byteLength(content),
+        storedIn: parsed.stored_in || null,
+        content,
+      };
+    },
+
     async trackTokenUsage({ conversationId, name, inputTokens, outputTokens, model }) {
       // track_token_usage REQUIRES `name` and rejects `agent_id`.
       const { parsed } = await callTool('track_token_usage', withDatapack({

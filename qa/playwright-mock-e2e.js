@@ -4,7 +4,8 @@
 'use strict';
 const os = require('os');
 process.env.TMPDIR = process.env.TMPDIR || os.tmpdir();
-const http = require('http'); const fs = require('fs'); const path = require('path');
+const http = require('http'); const fs = require('fs');
+const crypto = require('crypto'); const path = require('path');
 const { spawn } = require('child_process');
 const REPO = path.join(__dirname, '..');
 const SHOTS = path.join(__dirname, 'screenshots');
@@ -14,7 +15,7 @@ const checks = []; const consoleErrors = [];
 function check(name, ok, detail) { checks.push({ name, ok: !!ok, detail: detail || '' }); console.log((ok ? 'PASS': 'FAIL') + '  ' + name + (detail ? ': ' + detail: '')); }
 
 // ---- Mock Meko (same MCP SSE shape as tests/happy-path.test.js) ----
-const memories = new Map(); const conversations = new Map();
+const memories = new Map(); const conversations = new Map(); const artifacts = new Map();
 let convSeq = 0, memSeq = 0, searchDelayMs = 0;
 function sse(id, obj) { return 'event: message\ndata: ' + JSON.stringify({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: JSON.stringify(obj) }] } }) + '\n\n'; }
 function score(q, text) { const words = new Set(q.toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 2)); const t = text.toLowerCase(); let h = 0; for (const w of words) if (t.includes(w)) h++; return words.size ? Math.round(h / words.size * 100) / 100: 0; }
@@ -41,6 +42,8 @@ const mock = http.createServer((req, res) => {
       case 'memory_update': { const m = memories.get(args.memory_id); if (m) m.text = args.text; return send({ status: 'updated' }); }
       case 'memory_promote': for (const id of args.memory_ids || []) { const m = memories.get(id); if (m) m.promoted = true; } return send({ status: 'promoted' });
       case 'memory_delete_by_id': memories.delete(args.memory_id); return send({ status: 'deleted' });
+      case 'artifact_put': { const bytes = Buffer.from(args.content_base64, 'base64'); const hash = crypto.createHash('sha256').update(bytes).digest('hex'); artifacts.set(hash, { artifact_id: 'artifact-' + hash.slice(0, 12), content_hash: hash, filename: args.filename, content_type: args.content_type, size_bytes: bytes.length, stored_in: 'db', content_base64: args.content_base64 }); const stored = artifacts.get(hash); return send({ artifact_id: stored.artifact_id, content_hash: hash, filename: stored.filename, content_type: stored.content_type, size_bytes: stored.size_bytes, stored_in: 'db' }); }
+      case 'artifact_get': { const stored = artifacts.get(args.content_hash); return send(stored || { error: 'ARTIFACT_NOT_FOUND' }); }
       case 'datapack_describe': return send({ datapack_name: 'mock-datapack', datapack_id: 'mock', memory_count: memories.size });
       default: return send({ error: 'unknown_tool ' + name });
     }
@@ -67,7 +70,7 @@ async function main() {
     page.on('pageerror', e => consoleErrors.push('desktop pageerror: ' + e.message));
     await page.goto(BASE, { waitUntil: 'domcontentloaded', timeout: 30000 });
     await page.waitForSelector('#ticketList li', { timeout: 10000 });
-    check('desktop: empty queue state', /No tickets yet/.test(await page.textContent('#ticketList')));
+    check('desktop: empty queue state', /No sandbox tickets yet/.test(await page.textContent('#ticketList')));
     check('desktop: empty ticket panel', await page.isVisible('#ticketEmpty'));
     check('desktop: health connected (mock)', /Memory connected|connected/i.test(await page.textContent('#healthDot')), await page.textContent('#healthDot'));
     const btnTexts = await page.$$eval('button', els => els.map(e => e.textContent.trim()));
@@ -81,10 +84,17 @@ async function main() {
     check('desktop: dashboard renders (empty)', true, 'reuse=' + (await page.textContent('#reuseRateValue')).trim() + ' detail=' + (await page.textContent('#reuseRateDetail')).trim());
     await page.click('[data-view="queue"]');
 
-    // Seed via UI (mock)
-    await page.click('#seedBtn');
-    await page.waitForFunction(() => /stored|already/i.test(document.getElementById('seedStatus').textContent), null, { timeout: 15000 });
-    check('desktop: seed demo data via UI', true, (await page.textContent('#seedStatus')).trim());
+    check('desktop: default scope is My sandbox', /My sandbox/.test(await page.textContent('#scopeSwitcher')) && /stay in your session/.test(await page.textContent('#scopeNote')));
+    check('desktop: no public seed button', await page.locator('#seedBtn').count() === 0);
+    await page.click('[data-scope="hosted"]');
+    await page.waitForFunction(() => /Hosted evidence/.test(document.getElementById('scopeNote').textContent), null, { timeout: 10000 });
+    check('desktop: hosted evidence scope is read-only', /read-only/.test(await page.textContent('#scopeNote')));
+    await page.click('[data-scope="sandbox"]');
+    await page.waitForFunction(() => /stay in your session/.test(document.getElementById('scopeNote').textContent), null, { timeout: 10000 });
+    const anonSeed = await api(BASE, '/api/seed-demo', { method: 'POST', body: {} });
+    check('operator: anon seed-demo 403', anonSeed.status === 403, String(anonSeed.status));
+    const seeded = await api(BASE, '/api/seed-demo', { method: 'POST', body: {}, headers: { 'x-operator-token': 'mock-operator-local-only' } });
+    check('operator: seed demo data via API', seeded.status === 200 && seeded.body.created.length === 12, JSON.stringify(seeded.body).slice(0, 120));
     check('mock: 12 seeds stored', memories.size === 12, 'memories=' + memories.size);
 
     // Inject 6 auto-notes that would outrank on keywords + 1 promoted fix-less probe
@@ -124,10 +134,11 @@ async function main() {
     check('search: top match is Safari seed', /Checkout button does nothing on Safari/.test(firstCard));
 
     // Apply only shown match (API-level, same local server)
-    const tickets1 = (await api(BASE, '/api/tickets')).body.tickets; const tid = tickets1[0].id;
-    const badApply = await api(BASE, '/api/tickets/' + tid + '/apply', { method: 'POST', body: { memoryId: 'mem-note-0' } });
+    const sandboxSession = await page.evaluate(() => sessionStorage.getItem('already-solved-sandbox-session'));
+    const tickets1 = (await api(BASE, '/api/tickets?scope=sandbox', { headers: { 'x-sandbox-session': sandboxSession } })).body.tickets; const tid = tickets1.find(t => /Checkout button/.test(t.title)).id;
+    const badApply = await api(BASE, '/api/tickets/' + tid + '/apply', { method: 'POST', body: { memoryId: 'mem-note-0' }, headers: { 'x-sandbox-session': sandboxSession } });
     check('apply: non-shown memory rejected 400 NOT_A_MATCH', badApply.status === 400 && badApply.body.error.code === 'NOT_A_MATCH', badApply.status + ' ' + JSON.stringify(badApply.body.error || {}));
-    const fakeApply = await api(BASE, '/api/tickets/' + tid + '/apply', { method: 'POST', body: { memoryId: 'mem-does-not-exist' } });
+    const fakeApply = await api(BASE, '/api/tickets/' + tid + '/apply', { method: 'POST', body: { memoryId: 'mem-does-not-exist' }, headers: { 'x-sandbox-session': sandboxSession } });
     check('apply: unknown memory rejected', fakeApply.status === 400, String(fakeApply.status));
 
     // Apply via UI
@@ -196,8 +207,15 @@ async function main() {
     check('resolve: empty fix blocked with error + focus', await page.isVisible('#resolveFixError') && await page.evaluate(() => document.activeElement.id) === 'resolveFix');
     await page.fill('#resolveFix', 'Set SameSite=None; Secure on the session cookie and add a Safari fallback redirect.');
     await page.click('#resolveBtn');
-    await page.waitForFunction(() => /Resolution stored/.test(document.getElementById('resolveNote').textContent) || document.getElementById('ticketStatus').textContent === 'Resolved', null, { timeout: 15000 });
-    check('resolve: stored + status Resolved', (await page.textContent('#ticketStatus')).trim() === 'Resolved');
+    await page.waitForFunction(() => /decision packet/.test(document.getElementById('resolveNote').textContent) || document.getElementById('ticketStatus').textContent === 'Resolved', null, { timeout: 15000 });
+    check('resolve: sandbox packet stored + status Resolved', (await page.textContent('#ticketStatus')).trim() === 'Resolved' && artifacts.size === 1, 'artifacts=' + artifacts.size);
+    await page.click('#packetBtn');
+    await page.waitForSelector('#packetDialog:not([hidden])', { timeout: 15000 });
+    await page.waitForFunction(() => document.getElementById('packetJson').value.includes('already-solved-decision-packet'), null, { timeout: 15000 });
+    check('packet: dialog reads artifact back from Meko', /Artifact/.test(await page.textContent('#packetDialogMeta')) && /scope sandbox/.test(await page.textContent('#packetDialogMeta')));
+    await page.screenshot({ path: path.join(SHOTS, 'sandbox-desktop-packet.png') });
+    await page.keyboard.press('Escape');
+    check('packet: Escape closes dialog', await page.evaluate(() => document.getElementById('packetDialog').hidden));
     check('resolve: Solved from memory stamp', await page.isVisible('#ticketStamp'));
     const dis = await page.evaluate(() => ({resolveBtn: document.getElementById('resolveBtn').disabled, searchBtn: document.getElementById('searchBtn').disabled, sendReplyBtn: document.getElementById('sendReplyBtn').disabled, saveDraftBtn: document.getElementById('saveDraftBtn').disabled, draftText: document.getElementById('draftText').disabled, resolveFix: document.getElementById('resolveFix').disabled, resolveLabel: document.getElementById('resolveBtn').textContent}));
     check('resolve: controls disabled after resolve', dis.resolveBtn && dis.searchBtn && dis.draftText, JSON.stringify(dis));
@@ -208,11 +226,12 @@ async function main() {
     // Dashboard moves
     await page.click('[data-view="dashboard"]');
     await page.waitForFunction(() => document.getElementById('reuseRateValue').textContent.includes('%'), null, { timeout: 10000 });
-    check('dashboard: reuse rate moves', (await page.textContent('#reuseRateValue')).trim() !== '0%', 'reuse=' + (await page.textContent('#reuseRateValue')).trim() + ' memResolved=' + (await page.textContent('#metricMemoryResolved')).trim());
+    check('dashboard: hosted proof does not move for sandbox resolve', (await page.textContent('#reuseRateValue')).trim() === '0%', 'reuse=' + (await page.textContent('#reuseRateValue')).trim());
+    check('dashboard: sandbox session panel moves', (await page.textContent('#sandboxTotalResolved')).trim() === '1' && (await page.textContent('#sandboxArtifactPackets')).trim() === '1', (await page.textContent('#sandboxMetricsNote')).trim());
     check('dashboard: promoted count excludes fix-less probe', (await page.textContent('#metricPromoted')).trim() === '0', 'promoted=' + (await page.textContent('#metricPromoted')).trim());
     check('dashboard: promoted record versus stored resolution explained', /hidden Meko record, not automatically a stored resolution/.test(await page.textContent('#memoryCountNote')), (await page.textContent('#memoryCountNote')).slice(0,180));
-    check('dashboard: proven reuse learning event counted', (await page.textContent('#metricProvenReuse')).trim() === '1', 'proven=' + (await page.textContent('#metricProvenReuse')).trim());
-    await page.screenshot({ path: path.join(SHOTS, 'mock-desktop-dashboard.png') });
+    check('dashboard: hosted proven reuse stays 0 before evidence promotion', (await page.textContent('#metricProvenReuse')).trim() === '0', 'proven=' + (await page.textContent('#metricProvenReuse')).trim());
+    await page.screenshot({ path: path.join(SHOTS, 'sandbox-desktop-dashboard.png') });
 
     // A ticket with no sent reply must not claim a turn is on its way.
     await page.click('[data-view="queue"]');
@@ -226,7 +245,7 @@ async function main() {
     // Memories list: seeds + new resolution, probe/auto hidden; dialog readonly
     await page.click('[data-view="memories"]'); await page.waitForSelector('.memory-item', { timeout: 15000 });
     const memText = await page.textContent('#memoriesList'); const memCount = await page.locator('.memory-item').count();
-    check('memories: list renders seeds + new resolution', memCount >= 13, 'items=' + memCount);
+    check('memories: hosted list renders seeds only before promotion', memCount === 12, 'items=' + memCount);
     check('memories: PROBE4 probe hidden', !/PROBE4/.test(memText));
     check('memories: auto-notes hidden', !/Auto note/.test(memText));
     await page.locator('.memory-item [data-action="open-memory"]').first().click();
@@ -246,6 +265,10 @@ async function main() {
     await ctx.close();
 
     // Operator-only correction / promote / conversations (local mock only)
+    const anonEvidence = await api(BASE, '/api/tickets/' + tid + '/promote-evidence', { method: 'POST', body: {}, headers: { 'x-sandbox-session': sandboxSession } });
+    check('operator: anon promote-evidence 403', anonEvidence.status === 403, String(anonEvidence.status));
+    const okEvidence = await api(BASE, '/api/tickets/' + tid + '/promote-evidence', { method: 'POST', body: {}, headers: { 'x-operator-token': 'mock-operator-local-only' } });
+    check('operator: promote-evidence bridges sandbox to hosted', okEvidence.status === 200 && okEvidence.body.ticket.scope === 'hosted' && !!okEvidence.body.ticket.resolution.memoryId, String(okEvidence.status));
     const mems = (await api(BASE, '/api/memories?refresh=1')).body.memories;
     const own = mems.find(m => m.trace && m.trace.title === 'Checkout button does nothing on Safari' && !(m.metadata && m.metadata.demo)) || mems[0];
     const anonPatch = await api(BASE, '/api/memories/' + own.id, { method: 'PATCH', body: { text: own.text } });
@@ -264,8 +287,8 @@ async function main() {
     // NOTE: operator promote intentionally NOT executed even on mock beyond anon check? It is mock-only, safe to prove:
     const okPromote = await api(BASE, '/api/tickets/' + tid + '/promote', { method: 'POST', headers: { 'x-operator-token': 'mock-operator-local-only' }, body: {} });
     check('operator: correct-token promote works on MOCK only', okPromote.status === 200 && okPromote.body.ticket.promoted === true, String(okPromote.status));
-    const learningTicket = await api(BASE, '/api/tickets', { method: 'POST', body: { title: 'Checkout button does nothing on Safari', customer: 'QA Learning', channel: 'chat', description: 'Customers on Safari click the checkout button and nothing happens. Works fine in Chrome.' } });
-    const learningSearch = await api(BASE, '/api/tickets/' + learningTicket.body.ticket.id + '/search', { method: 'POST', body: {} });
+    const learningTicket = await api(BASE, '/api/tickets', { method: 'POST', headers: { 'x-sandbox-session': 'qa-learning-session-0001' }, body: { title: 'Checkout button does nothing on Safari', customer: 'QA Learning', channel: 'chat', description: 'Customers on Safari click the checkout button and nothing happens. Works fine in Chrome.' } });
+    const learningSearch = await api(BASE, '/api/tickets/' + learningTicket.body.ticket.id + '/search', { method: 'POST', body: {}, headers: { 'x-sandbox-session': 'qa-learning-session-0001' } });
     const learningMatches = learningSearch.body.matches || [];
     check('learning: promoted knowledge is read back into search', learningMatches.some(m => m.source === 'knowledge' && m.promoted), JSON.stringify(learningMatches.map(m => [m.source, m.score, m.rankScore])));
     check('learning: proven seed carries measured rank adjustment', learningMatches.some(m => m.learning && m.learning.provenReuse === 1 && m.learning.adjustment === 0.03), JSON.stringify(learningMatches.map(m => m.learning)));
@@ -276,7 +299,12 @@ async function main() {
     mp.on('console', m => { if (m.type() === 'error') consoleErrors.push('mobile: ' + m.text()); });
     mp.on('pageerror', e => consoleErrors.push('mobile pageerror: ' + e.message));
     await mp.goto(BASE, { waitUntil: 'domcontentloaded', timeout: 30000 });
-    await mp.waitForSelector('.ticket-row', { timeout: 30000 }); await mp.waitForTimeout(800);
+    await mp.waitForSelector('#ticketList li', { timeout: 30000 }); await mp.waitForTimeout(800);
+    check('mobile: fresh visitor sandbox queue is empty', /No sandbox tickets yet/.test(await mp.textContent('#ticketList')));
+    await mp.screenshot({ path: path.join(SHOTS, 'sandbox-mobile-queue.png') });
+    await mp.click('[data-scope="hosted"]');
+    await mp.waitForSelector('.ticket-row', { timeout: 30000 }); await mp.waitForTimeout(500);
+    check('mobile: hosted evidence queue shows promoted proof', /Hosted evidence/.test(await mp.textContent('#ticketList')));
     const sw1 = await mp.evaluate(() => document.documentElement.scrollWidth);
     check('mobile 390: scrollWidth queue = 390', sw1 === 390, 'scrollWidth=' + sw1);
     await mp.screenshot({ path: path.join(SHOTS, 'mock-mobile-queue.png') });
@@ -297,7 +325,7 @@ async function main() {
     check('mobile 390: scrollWidth memories = 390', sw4 === 390, 'scrollWidth=' + sw4 + ' items=' + await mp.locator('.memory-item').count());
     await mp.screenshot({ path: path.join(SHOTS, 'mock-mobile-memories.png') });
     // Mobile new ticket dialog fits
-    await mp.click('[data-view="queue"]'); await mp.click('#newTicketBtn'); await mp.waitForSelector('#newTicketDialog:not([hidden])');
+    await mp.click('[data-view="queue"]'); await mp.click('[data-scope="sandbox"]'); await mp.waitForTimeout(500); await mp.click('#newTicketBtn'); await mp.waitForSelector('#newTicketDialog:not([hidden])');
     const sw5 = await mp.evaluate(() => document.documentElement.scrollWidth);
     check('mobile 390: dialog open, no overflow', sw5 === 390, 'scrollWidth=' + sw5);
     await mp.screenshot({ path: path.join(SHOTS, 'mock-mobile-dialog.png') });

@@ -8,6 +8,7 @@
 'use strict';
 
 const test = require('node:test');
+const crypto = require('node:crypto');
 const assert = require('node:assert/strict');
 const http = require('node:http');
 const fs = require('node:fs');
@@ -28,6 +29,7 @@ function sseResult(id, textObj) {
 
 function createMockMeko() {
   const memories = new Map();
+  const artifacts = new Map();
   const conversations = new Map();
   let convSeq = 0;
   let memSeq = 0;
@@ -105,6 +107,18 @@ function createMockMeko() {
         if (m) m.text = args.text;
         return send({ status: 'updated', memory_id: args.memory_id });
       }
+      if (name === 'artifact_put') {
+        const bytes = Buffer.from(args.content_base64 || '', 'base64');
+        const hash = crypto.createHash('sha256').update(bytes).digest('hex');
+        artifacts.set(hash, { artifact_id: 'artifact-' + hash.slice(0, 12), content_hash: hash, filename: args.filename, content_type: args.content_type, size_bytes: bytes.length, stored_in: 'db', content_base64: args.content_base64 });
+        const stored = artifacts.get(hash);
+        return send({ artifact_id: stored.artifact_id, content_hash: hash, filename: stored.filename, content_type: stored.content_type, size_bytes: stored.size_bytes, stored_in: 'db' });
+      }
+      if (name === 'artifact_get') {
+        const stored = artifacts.get(args.content_hash);
+        if (!stored) return send({ error: 'ARTIFACT_NOT_FOUND' });
+        return send(stored);
+      }
       if (name === 'memory_promote') {
         for (const id of args.memory_ids || []) {
           const m = memories.get(id);
@@ -129,7 +143,7 @@ function createMockMeko() {
 // --- HTTP helpers ------------------------------------------------------------
 
 async function raw(base, path, options) {
-  const res = await fetch(base + path, { headers: { 'Content-Type': 'application/json' }, ...options });
+  const res = await fetch(base + path, { ...options, headers: { 'Content-Type': 'application/json', 'x-sandbox-session': 'test-sandbox-session-0001', ...((options && options.headers) || {}) } });
   const body = await res.json().catch(() => ({}));
   return { status: res.status, headers: res.headers, body };
 }
@@ -156,7 +170,7 @@ async function startAppServer(t, mockPort, operatorToken) {
   return base;
 }
 
-async function createAndResolveTicket(base, title) {
+async function createAndResolveTicket(base, title, promoteEvidence) {
   const created = await api(base, '/api/tickets', {
     method: 'POST',
     body: JSON.stringify({ title: title || 'Printer jams on every second page', description: 'The office printer jams whenever a job has more than one page.' }),
@@ -166,7 +180,11 @@ async function createAndResolveTicket(base, title) {
     method: 'POST',
     body: JSON.stringify({ fix: 'Cleaned the pickup rollers and replaced the worn feed tire.' }),
   });
-  return resolved.ticket;
+  if (!promoteEvidence) return resolved.ticket;
+  const evidence = await api(base, '/api/tickets/' + ticket.id + '/promote-evidence', {
+    method: 'POST', body: '{}', headers: { 'x-operator-token': 'test-operator-token' },
+  });
+  return evidence.ticket;
 }
 
 let mock;
@@ -194,7 +212,7 @@ test('M3: promote is closed when no operator token is configured', async (t) => 
 
 test('M3: promote needs the right token, then works once', async (t) => {
   const base = await startAppServer(t, mock.port, 'test-operator-token');
-  const ticket = await createAndResolveTicket(base);
+  const ticket = await createAndResolveTicket(base, undefined, true);
   const noHeader = await raw(base, '/api/tickets/' + ticket.id + '/promote', { method: 'POST', body: '{}' });
   assert.equal(noHeader.status, 403);
   assert.equal(noHeader.body.error.code, 'OPERATOR_ONLY');
@@ -234,7 +252,7 @@ test('M2: PATCH is operator-only, refuses seed and demo memories, allows stored 
   const demoOnly = await raw(base, '/api/memories/mem-demo-only', { method: 'PATCH', headers: operator, body: JSON.stringify({ text: 'RESOLVED: Rewritten demo\nFix applied: Nope.' }) });
   assert.equal(demoOnly.status, 403);
   assert.equal(demoOnly.body.error.code, 'SEED_MEMORY');
-  const ticket = await createAndResolveTicket(base);
+  const ticket = await createAndResolveTicket(base, undefined, true);
   const memoryId = ticket.resolution.memoryId;
   const corrected = 'RESOLVED: Printer jams on every second page\nCustomer: Unknown customer | Channel: email\nSymptoms: The office printer jams whenever a job has more than one page.\nDiagnosis: Corrected diagnosis.\nFix applied: Cleaned the pickup rollers and replaced the worn feed tire.\nVerification: Printed a 10-page job twice with no jam.\nOutcome: Resolved.';
   const anonymousStored = await raw(base, '/api/memories/' + memoryId, { method: 'PATCH', body: JSON.stringify({ text: 'RESOLVED: Hijacked\nFix applied: Planted fix.' }) });
@@ -337,10 +355,10 @@ test('M1: expensive endpoints have their own 10/min budget', async (t) => {
   assert.equal(cached.status, 200);
   resetRateLimits();
   for (let i = 0; i < 10; i++) {
-    const r = await raw(base, '/api/seed-demo', { method: 'POST', body: '{}' });
+    const r = await raw(base, '/api/seed-demo', { method: 'POST', body: '{}', headers: { 'x-operator-token': 'test-operator-token' } });
     assert.equal(r.status, 200, 'first 10 seed calls must pass, got ' + r.status);
   }
-  const limitedSeed = await raw(base, '/api/seed-demo', { method: 'POST', body: '{}' });
+  const limitedSeed = await raw(base, '/api/seed-demo', { method: 'POST', body: '{}', headers: { 'x-operator-token': 'test-operator-token' } });
   assert.equal(limitedSeed.status, 429);
   assert.equal(limitedSeed.body.error.code, 'RATE_LIMITED');
 });

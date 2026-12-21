@@ -26,7 +26,7 @@
   <div class="hero-band">
     <p class="hero-kicker">Memory-first support desk</p>
     <p class="hero-headline">The fix is already<br>in the building.</p>
-    <p class="hero-sub">Every resolved ticket becomes shared memory with its full decision trace, so the next matching ticket closes from recall, not from scratch.</p>
+    <p class="hero-sub">Hosted resolutions become shared memory with a full decision trace. Your sandbox session can recall them, store its own decision packet artifact in Meko, and leave hosted proof untouched.</p>
     <div class="hero-ticker" aria-hidden="true"><span>Recall the fix</span><span>Show the trace</span><span>Flag weak matches</span><span>Store it back</span><span>Recall the fix</span><span>Show the trace</span><span>Flag weak matches</span><span>Store it back</span></div>
   </div>
   <nav class="main-menu" id="mainMenu" aria-label="Main menu" hidden>
@@ -51,16 +51,21 @@
           <h2>Ticket queue</h2>
           <button class="btn btn-primary" id="newTicketBtn" type="button">New ticket</button>
         </div>
+        <div class="scope-switcher" id="scopeSwitcher" role="group" aria-label="Ticket scope">
+          <span class="agent-switcher-label">Queue</span>
+          <button class="agent-btn is-active" data-scope="sandbox" type="button" aria-pressed="true">My sandbox<span class="agent-btn-focus">Your session only, safe to try</span></button>
+          <button class="agent-btn" data-scope="hosted" type="button" aria-pressed="false">Hosted evidence<span class="agent-btn-focus">Real tester proof, read-only</span></button>
+        </div>
+        <p class="scope-note" id="scopeNote">Sandbox tickets, replies, and resolutions stay in your session. They do not change hosted evidence, hosted metrics, or shared memory.</p>
         <div class="agent-switcher" id="agentSwitcher" role="group" aria-label="Switch agent">
           <span class="agent-switcher-label">Working as</span>
           <button class="agent-btn is-active" data-agent-id="raka" type="button" aria-pressed="true">Raka<span class="agent-btn-focus">Billing, checkout, accounts</span></button>
           <button class="agent-btn" data-agent-id="maya" type="button" aria-pressed="false">Maya<span class="agent-btn-focus">Technical, sync, integrations</span></button>
         </div>
-        <p class="rail-note">Newest first. Pick a ticket to work it. Each agent has their own queue; both agents share the same Meko memory.</p>
+        <p class="rail-note">Newest first. Each agent has their own queue. Sandbox work reads shared memory and your own sandbox resolutions; hosted evidence is read-only proof.</p>
         <ul class="ticket-list" id="ticketList" aria-live="polite"></ul>
         <div class="seed-box">
-          <p class="seed-text">First time here? Load the twelve demo resolutions into memory, then open a matching ticket and watch it solve from memory.</p>
-          <button class="btn btn-secondary" id="seedBtn" type="button">Load demo data</button>
+          <p class="seed-text"><strong>How proof stays clean:</strong> the twelve demo resolutions and real tester tickets live in hosted evidence. Your sandbox can search them, apply a fix, reply, and resolve without changing them. Each sandbox resolution stores a decision packet artifact in Meko that only your session can open.</p>
           <p class="seed-status" id="seedStatus" role="status"></p>
         </div>
       </div>
@@ -78,6 +83,7 @@
             </div>
             <span class="status-pill" id="ticketStatus"></span>
           </header>
+          <p class="scope-banner" id="ticketScopeBanner"></p>
           <p class="ticket-desc" id="ticketDesc"></p>
           <p class="ticket-stamp" id="ticketStamp" hidden>Solved from memory</p>
 
@@ -109,7 +115,7 @@
             <div class="section-head">
               <h3 id="resolveHeading">Resolve and store</h3>
             </div>
-            <p class="section-note">Resolving stores the full trace in Meko as a new memory, so the next matching ticket finds it.</p>
+            <p class="section-note" id="resolveScopeNote">Resolving in your sandbox stores a decision packet artifact in Meko and keeps the resolution in your session for your next sandbox ticket. Hosted evidence and shared memory stay unchanged.</p>
             <div class="field">
               <label class="field-label" for="resolveDiagnosis">Diagnosis</label>
               <textarea id="resolveDiagnosis" rows="2" placeholder="What caused it?"></textarea>
@@ -129,6 +135,7 @@
             </div>
             <div class="btn-row">
               <button class="btn btn-primary" id="resolveBtn" type="button">Mark resolved and store</button>
+              <button class="btn btn-secondary" id="packetBtn" type="button" hidden>Open decision packet</button>
             </div>
             <p class="field-note" id="resolveNote"></p>
           </section>
@@ -150,7 +157,7 @@
   <section id="view-dashboard" class="view" role="tabpanel" hidden>
     <div class="dashboard">
       <h2>Memory health</h2>
-      <p class="dashboard-intro">Reuse and minutes saved are computed from this desk’s own session log. Memory counts are read from Meko. Nothing here is typed in by hand.</p>
+      <p class="dashboard-intro">Hosted evidence below is the real proof. Reuse and minutes saved come from the hosted session log, memory counts are read from Meko, and sandbox work never moves these numbers. Your own sandbox numbers are shown separately underneath.</p>
       <div class="hero-number" id="heroNumber">
         <p class="hero-value" id="reuseRateValue">-</p>
         <p class="hero-label">of tickets solved from memory</p>
@@ -166,7 +173,18 @@
         <div class="metric-row"><span class="metric-name">Stored resolutions promoted to shared knowledge (stored resolutions only)</span><span class="metric-value" id="metricPromoted">-</span></div>
         <div class="metric-row"><span class="metric-name">Proven reuse events that adjust ranking</span><span class="metric-value" id="metricProvenReuse">-</span></div>
         <div class="metric-row"><span class="metric-name">Conflict decisions recorded</span><span class="metric-value" id="metricConflictDecisions">-</span></div>
+        <div class="metric-row"><span class="metric-name">Hosted decision packet artifacts in Meko</span><span class="metric-value" id="metricArtifactPackets">-</span></div>
       </div>
+      <section class="sandbox-proof" aria-labelledby="sandboxProofHeading">
+        <h3 id="sandboxProofHeading">Your sandbox session</h3>
+        <p class="dashboard-note" id="sandboxMetricsNote">Sandbox numbers are yours alone. They prove the loop in your session without touching hosted evidence.</p>
+        <div class="metric-rows">
+          <div class="metric-row"><span class="metric-name">Sandbox tickets resolved</span><span class="metric-value" id="sandboxTotalResolved">-</span></div>
+          <div class="metric-row"><span class="metric-name">Sandbox solved from memory</span><span class="metric-value" id="sandboxMemoryResolved">-</span></div>
+          <div class="metric-row"><span class="metric-name">Sandbox reuse rate</span><span class="metric-value" id="sandboxReuseRate">-</span></div>
+          <div class="metric-row"><span class="metric-name">Sandbox decision packet artifacts</span><span class="metric-value" id="sandboxArtifactPackets">-</span></div>
+        </div>
+      </section>
       <p class="dashboard-note">Learning is measured, not guessed: each proven reuse adds 0.03 to a fix rank, capped at 0.09. A fix set aside in a conflict loses 0.04, capped at 0.08. Relevance stays visible beside the adjusted rank.</p>
       <p class="dashboard-note" id="memoryCountNote"></p>
       <p class="dashboard-note" id="dashboardNote"></p>
@@ -181,7 +199,7 @@
         <h2>Stored memories</h2>
         <button class="btn btn-secondary btn-small" id="refreshMemoriesBtn" type="button">Refresh</button>
       </div>
-      <p class="section-note">Every resolution this team has stored in Meko, with its trace. Demo entries are labelled. Open one to read the full trace. Stored memories are read-only here; correction is an operator action.</p>
+      <p class="section-note">Hosted stored resolutions in Meko, with their traces. Demo entries are labelled. Sandbox resolutions stay in your session queue and are not listed here. Stored memories are read-only; correction is an operator action.</p>
       <div id="memoriesList"></div>
     </div>
   </section>
@@ -240,8 +258,24 @@
     <p class="field-error" id="memoryEditError" hidden></p>
     <p class="field-note" id="memoryEditNote"></p>
     <div class="btn-row">
+      <button class="btn btn-secondary" id="memoryPacketBtn" type="button" hidden>Open decision packet</button>
       <button class="btn btn-primary" id="closeMemoryBtn" type="button">Close</button>
     </div>
+  </div>
+</div>
+
+<div class="dialog-backdrop" id="packetDialog" hidden>
+  <div class="dialog dialog-wide" role="dialog" aria-modal="true" aria-labelledby="packetDialogTitle">
+    <h2 id="packetDialogTitle">Decision packet</h2>
+    <p class="dialog-meta" id="packetDialogMeta"></p>
+    <dl class="trace-fields" id="packetFields"></dl>
+    <div class="field">
+      <label class="field-label" for="packetJson">Packet file read back from Meko</label>
+      <textarea id="packetJson" rows="12" readonly></textarea>
+      <p class="field-note">This is the whole JSON artifact stored with artifact_put and read back with artifact_get, not a summary typed into the page.</p>
+    </div>
+    <p class="field-error" id="packetError" hidden></p>
+    <div class="btn-row"><button class="btn btn-primary" id="closePacketBtn" type="button">Close</button></div>
   </div>
 </div>
 

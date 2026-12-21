@@ -91,7 +91,7 @@ function createBlobStore(client) {
       const key = sessionKey(entry);
       if (entry && entry.ticketId) {
         const existing = await client.get(key, { type: 'json' });
-        if (existing) return existing;
+        if (existing && (existing.scope || 'hosted') === (entry.scope || 'hosted')) return existing;
       }
       await client.setJSON(key, entry);
       return entry;

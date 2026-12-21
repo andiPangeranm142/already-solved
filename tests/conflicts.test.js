@@ -17,6 +17,7 @@
 'use strict';
 
 const test = require('node:test');
+const crypto = require('node:crypto');
 const assert = require('node:assert/strict');
 const http = require('node:http');
 const fs = require('node:fs');
@@ -24,6 +25,7 @@ const os = require('node:os');
 const path = require('node:path');
 
 const conflicts = require('../server/lib/conflicts');
+const { resetRateLimits } = require('../server/lib/rate-limit');
 
 // --- Mock MCP server (same harness shape as tests/agents.test.js) --------
 
@@ -37,6 +39,7 @@ function sseResult(id, textObj) {
 
 function createMockMeko() {
   const memories = new Map();
+  const artifacts = new Map();
   const conversations = new Map();
   let convSeq = 0;
   let memSeq = 0;
@@ -113,6 +116,18 @@ function createMockMeko() {
         if (m) m.text = args.text;
         return send({ status: 'updated', memory_id: args.memory_id });
       }
+      if (name === 'artifact_put') {
+        const bytes = Buffer.from(args.content_base64 || '', 'base64');
+        const hash = crypto.createHash('sha256').update(bytes).digest('hex');
+        artifacts.set(hash, { artifact_id: 'artifact-' + hash.slice(0, 12), content_hash: hash, filename: args.filename, content_type: args.content_type, size_bytes: bytes.length, stored_in: 'db', content_base64: args.content_base64 });
+        const stored = artifacts.get(hash);
+        return send({ artifact_id: stored.artifact_id, content_hash: hash, filename: stored.filename, content_type: stored.content_type, size_bytes: stored.size_bytes, stored_in: 'db' });
+      }
+      if (name === 'artifact_get') {
+        const stored = artifacts.get(args.content_hash);
+        if (!stored) return send({ error: 'ARTIFACT_NOT_FOUND' });
+        return send(stored);
+      }
       if (name === 'memory_promote') {
         for (const id of args.memory_ids || []) {
           const m = memories.get(id);
@@ -135,18 +150,20 @@ function createMockMeko() {
 }
 
 async function api(base, path, options) {
-  const res = await fetch(base + path, { headers: { 'Content-Type': 'application/json' }, ...options });
+  const res = await fetch(base + path, { ...options, headers: { 'Content-Type': 'application/json', 'x-sandbox-session': 'test-sandbox-session-0001', ...((options && options.headers) || {}) } });
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error('HTTP ' + res.status + ' ' + path + ': ' + JSON.stringify(body.error || body).slice(0, 300));
   return body;
 }
 
 async function startServer(t, mock) {
+  resetRateLimits();
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'already-solved-conflicts-'));
   process.env.MEKO_API_KEY = 'test-key';
   process.env.MEKO_ENDPOINT = 'http://127.0.0.1:' + mock.port + '/mcp';
   process.env.DATA_DIR = dataDir;
   delete process.env.MEKO_DATAPACK_ID;
+  process.env.OPERATOR_TOKEN = 'test-operator-token';
   delete require.cache[require.resolve('../server/index.js')];
   const { server } = require('../server/index.js');
   await new Promise((resolve) => server.listen(0, resolve));
@@ -333,8 +350,8 @@ test('relevance gate: null scores count as no signal, so the group hides', () =>
 
 // --- Full mock flow -----------------------------------------------------------
 
-async function storeResolution(base, ticket, fix, diagnosis) {
-  return api(base, '/api/tickets/' + ticket.id + '/resolve', {
+async function storeResolution(base, ticket, fix, diagnosis, promoteEvidence) {
+  const resolved = await api(base, '/api/tickets/' + ticket.id + '/resolve', {
     method: 'POST',
     body: JSON.stringify({
       diagnosis: diagnosis || 'Diagnosed during this ticket.',
@@ -342,6 +359,10 @@ async function storeResolution(base, ticket, fix, diagnosis) {
       verification: 'Verified by re-testing the reported flow.',
       outcome: 'Resolved.',
     }),
+  });
+  if (!promoteEvidence) return resolved;
+  return api(base, '/api/tickets/' + ticket.id + '/promote-evidence', {
+    method: 'POST', body: '{}', headers: { 'x-operator-token': 'test-operator-token' },
   });
 }
 
@@ -356,13 +377,12 @@ test('conflict flow: Raka stores A, Maya stores B, third ticket picks B', async 
     body: JSON.stringify({ ...issue, agentId: 'raka', customer: 'Acme Corp', channel: 'chat', description: SSO_DESC_A }),
   });
   const resolvedA = await storeResolution(base, createdA.ticket, SSO_FIX_A, 'The identity provider posted the SAML response to the old callback URL.');
-  const memoryA = resolvedA.ticket.resolution.memoryId;
-  assert.ok(memoryA, 'Raka stored a memory');
-  const listedA = await api(base, '/api/memories');
-  const storedA = listedA.memories.find((m) => m.id === memoryA);
-  assert.ok(Array.isArray(storedA.metadata.issueTokens) && storedA.metadata.issueTokens.length > 0, 'resolution carries issueTokens');
-  assert.equal(typeof storedA.metadata.issueFingerprint, 'string');
-  assert.equal(storedA.metadata.issueFingerprint.length, 64);
+  const memoryA = 'sandbox:' + createdA.ticket.id;
+  assert.equal(resolvedA.ticket.resolution.memoryId, null, 'sandbox resolution stays out of shared memory');
+  assert.match(resolvedA.ticket.resolution.artifactHash, /^[a-f0-9]{64}$/);
+  assert.ok(Array.isArray(resolvedA.ticket.resolution.issueTokens) && resolvedA.ticket.resolution.issueTokens.length > 0, 'resolution carries issueTokens');
+  assert.equal(typeof resolvedA.ticket.resolution.issueFingerprint, 'string');
+  assert.equal(resolvedA.ticket.resolution.issueFingerprint.length, 64);
 
   // Maya solves the same issue with a different fix B and stores it.
   const createdB = await api(base, '/api/tickets', {
@@ -370,8 +390,8 @@ test('conflict flow: Raka stores A, Maya stores B, third ticket picks B', async 
     body: JSON.stringify({ ...issue, agentId: 'maya', customer: 'Beta Ltd', channel: 'email', description: SSO_DESC_B }),
   });
   const resolvedB = await storeResolution(base, createdB.ticket, SSO_FIX_B, 'The callback mismatch cannot be fixed from our side quickly, so SSO is paused.');
-  const memoryB = resolvedB.ticket.resolution.memoryId;
-  assert.ok(memoryB, 'Maya stored a memory');
+  const memoryB = 'sandbox:' + createdB.ticket.id;
+  assert.equal(resolvedB.ticket.resolution.memoryId, null);
   assert.notEqual(memoryB, memoryA);
 
   // A third ticket searches: the two fixes disagree, so one conflict
@@ -421,13 +441,13 @@ test('relevance gate (mock flow): unrelated ticket hides the group, SSO ticket s
     method: 'POST',
     body: JSON.stringify({ title: SSO_TITLE, agentId: 'raka', customer: 'Acme Corp', channel: 'chat', description: SSO_DESC_A }),
   });
-  const resolvedA = await storeResolution(base, createdA.ticket, SSO_FIX_A, 'The identity provider posted the SAML response to the old callback URL.');
+  const resolvedA = await storeResolution(base, createdA.ticket, SSO_FIX_A, 'The identity provider posted the SAML response to the old callback URL.', true);
   const memoryA = resolvedA.ticket.resolution.memoryId;
   const createdB = await api(base, '/api/tickets', {
     method: 'POST',
     body: JSON.stringify({ title: SSO_TITLE, agentId: 'maya', customer: 'Beta Ltd', channel: 'email', description: SSO_DESC_B }),
   });
-  const resolvedB = await storeResolution(base, createdB.ticket, SSO_FIX_B, 'The callback mismatch cannot be fixed from our side quickly, so SSO is paused.');
+  const resolvedB = await storeResolution(base, createdB.ticket, SSO_FIX_B, 'The callback mismatch cannot be fixed from our side quickly, so SSO is paused.', true);
   const memoryB = resolvedB.ticket.resolution.memoryId;
 
   // Stage an unrelated Safari resolution so the unrelated ticket has
@@ -438,7 +458,7 @@ test('relevance gate (mock flow): unrelated ticket hides the group, SSO ticket s
     method: 'POST',
     body: JSON.stringify({ title: safariTitle, agentId: 'raka', customer: 'Shop S', channel: 'chat', description: safariDesc }),
   });
-  await storeResolution(base, createdS.ticket, 'Set SameSite=None; Secure on the session cookie and re-test checkout on Safari.', 'The session cookie was dropped on Safari.');
+  await storeResolution(base, createdS.ticket, 'Set SameSite=None; Secure on the session cookie and re-test checkout on Safari.', 'The session cookie was dropped on Safari.', true);
 
   // An unrelated Safari ticket: both SSO memories are in the top 5,
   // yet no conflict panel appears, because the gate (not absence) hid it.

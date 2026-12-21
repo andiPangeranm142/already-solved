@@ -18,6 +18,8 @@ const state = {
   resolveFormTicketId: null,
   resolveFormAppliedId: null,
   currentAgent: 'raka',
+  scope: 'sandbox',
+  sandboxMetrics: null,
   weakOverrideId: null,
   agents: [
     { id: 'raka', name: 'Raka', role: 'Support agent', focus: 'Billing, checkout and account issues' },
@@ -53,10 +55,23 @@ function showToast(message) {
   showToast._timer = setTimeout(() => { toast.hidden = true; }, 4000);
 }
 
+function sandboxSessionId() {
+  let id = null;
+  try { id = sessionStorage.getItem('already-solved-sandbox-session'); } catch { id = null; }
+  if (!id || !/^[A-Za-z0-9_-]{16,80}$/.test(id)) {
+    const bytes = new Uint8Array(24);
+    crypto.getRandomValues(bytes);
+    id = [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
+    try { sessionStorage.setItem('already-solved-sandbox-session', id); } catch { /* private mode: keep it for this page load */ }
+  }
+  return id;
+}
+const SANDBOX_SESSION = sandboxSessionId();
+
 async function api(path, options) {
   const res = await fetch(path, {
-    headers: { 'Content-Type': 'application/json' },
     ...options,
+    headers: { 'Content-Type': 'application/json', 'x-sandbox-session': SANDBOX_SESSION, ...((options && options.headers) || {}) },
   });
   const body = await res.json().catch(() => ({}));
   if (!res.ok) {
@@ -169,13 +184,41 @@ function switchAgent(agentId) {
   showToast('Now working as ' + agentName(agentId) + '. Queue shows ' + agentName(agentId) + '’s tickets; memory is shared with the whole team.');
 }
 
+function renderScopeSwitcher() {
+  document.querySelectorAll('#scopeSwitcher [data-scope]').forEach((btn) => {
+    const active = btn.dataset.scope === state.scope;
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-pressed', String(active));
+  });
+  $('scopeNote').textContent = state.scope === 'sandbox'
+    ? 'Sandbox tickets, replies, and resolutions stay in your session. They do not change hosted evidence, hosted metrics, or shared memory.'
+    : 'Hosted evidence is the real tester proof. It is read-only here so visitors cannot change the numbers or the queue.';
+  $('newTicketBtn').disabled = state.scope !== 'sandbox';
+  $('newTicketBtn').textContent = state.scope === 'sandbox' ? 'New ticket' : 'New ticket in sandbox';
+}
+
+function switchScope(scope) {
+  if (!['sandbox', 'hosted'].includes(scope)) return;
+  if (scope !== state.scope) {
+    state.scope = scope;
+    state.selectedId = null;
+    state.selectedTicket = null;
+    state.resolveFormTicketId = null;
+    state.resolveFormAppliedId = null;
+    $('ticketEmpty').hidden = false;
+    $('ticketDetail').hidden = true;
+  }
+  renderScopeSwitcher();
+  loadTickets();
+}
+
 // --- Queue ------------------------------------------------------------------
 
 async function loadTickets() {
   const list = $('ticketList');
   list.innerHTML = '<li class="list-loading">Loading tickets…</li>';
   try {
-    const data = await api('/api/tickets?agent=' + encodeURIComponent(state.currentAgent));
+    const data = await api('/api/tickets?agent=' + encodeURIComponent(state.currentAgent) + '&scope=' + encodeURIComponent(state.scope));
     state.tickets = data.tickets || [];
     state.ticketsFailed = false;
     renderTicketList();
@@ -188,7 +231,9 @@ async function loadTickets() {
 function renderTicketList() {
   const list = $('ticketList');
   if (state.tickets.length === 0) {
-    list.innerHTML = '<li class="list-empty">No tickets yet. New tickets will appear here.</li>';
+    list.innerHTML = '<li class="list-empty">' + (state.scope === 'sandbox'
+      ? 'No sandbox tickets yet. Open a new ticket and work it here without touching hosted evidence.'
+      : 'No hosted evidence tickets for this agent yet.') + '</li>';
     return;
   }
   list.innerHTML = state.tickets.map((t) => {
@@ -196,7 +241,7 @@ function renderTicketList() {
     return '<li><button type="button" class="ticket-row' + (t.id === state.selectedId ? ' is-selected' : '') + '" data-ticket-id="' + escapeHtml(t.id) + '">' +
       '<span class="ticket-row-title">' + escapeHtml(t.title) + '</span>' +
       '<span class="ticket-row-meta">' + escapeHtml(t.customer) + ' · ' + escapeHtml(t.channel) + ' · ' + escapeHtml(timeAgo(t.createdAt)) + '</span>' +
-      '<span class="ticket-row-status ' + (t.status === 'resolved' ? 'resolved' : 'open') + '">' + (t.status === 'resolved' ? 'Resolved' : 'Open') + (t.resolution && t.resolution.fromMemory ? ' · from memory' : '') + '</span>' +
+      '<span class="ticket-row-status ' + (t.status === 'resolved' ? 'resolved' : 'open') + '">' + (t.status === 'resolved' ? 'Resolved' : 'Open') + (t.resolution && t.resolution.fromMemory ? ' · from memory' : '') + ' · ' + (t.scope === 'sandbox' ? 'Sandbox' : 'Hosted evidence') + '</span>' +
       (failed ? '<span class="ticket-row-failed">Memory search needs a retry. Open the ticket and press Search memory.</span>' : '') +
       '</button></li>';
   }).join('');
@@ -240,10 +285,21 @@ function renderTicketDetail() {
   status.className = 'status-pill' + (t.status === 'resolved' ? ' resolved' : '');
   const stamp = $('ticketStamp');
   stamp.hidden = !(t.status === 'resolved' && t.resolution && t.resolution.fromMemory);
-  $('searchBtn').disabled = t.status === 'resolved';
-  $('sendReplyBtn').disabled = t.status === 'resolved';
-  $('saveDraftBtn').disabled = t.status === 'resolved';
-  $('resolveBtn').disabled = t.status === 'resolved';
+  const readOnly = t.scope === 'hosted' || t.readOnly;
+  $('ticketScopeBanner').textContent = t.scope === 'sandbox'
+    ? 'Your sandbox session. Working this ticket cannot change hosted evidence, hosted metrics, or shared memory.'
+    : 'Hosted evidence. This real tester ticket is read-only in the public demo.';
+  $('ticketScopeBanner').className = 'scope-banner ' + (t.scope === 'sandbox' ? 'sandbox' : 'hosted');
+  $('resolveScopeNote').textContent = t.scope === 'sandbox'
+    ? 'Resolving in your sandbox stores a decision packet artifact in Meko and keeps the resolution in your session for your next sandbox ticket. Hosted evidence and shared memory stay unchanged.'
+    : 'Hosted resolutions store the full trace in Meko as a new memory plus a decision packet artifact, so the next matching ticket finds the fix and the whole evidence file.';
+  $('searchBtn').disabled = readOnly || t.status === 'resolved';
+  $('sendReplyBtn').disabled = readOnly || t.status === 'resolved';
+  $('saveDraftBtn').disabled = readOnly || t.status === 'resolved';
+  $('resolveBtn').disabled = readOnly || t.status === 'resolved';
+  const packetHash = t.resolution && t.resolution.artifactHash;
+  $('packetBtn').hidden = !packetHash;
+  $('packetBtn').dataset.artifactHash = packetHash || '';
   if (t.status === 'resolved' && t.promoted) {
     $('resolveNote').textContent = 'Promoted to shared knowledge.';
     $('resolveNote').className = 'field-note ok';
@@ -284,14 +340,14 @@ function renderConflicts(t) {
         learningBadges(match) +
         '<p class="match-meta">Memory <code>' + escapeHtml(m.memoryId) + '</code></p>' +
         (applied ? '<p class="match-applied">Applied to the draft reply.</p>' : '') +
-        (t.status === 'resolved' ? '' : '<button class="btn btn-primary btn-small" type="button" data-action="resolve-conflict" data-conflict-id="' + escapeHtml(g.id) + '" data-memory-id="' + escapeHtml(m.memoryId) + '"' + (applied ? ' disabled' : '') + '>' + (applied ? 'Fix applied' : 'Use this fix') + '</button>') +
+        ((t.status === 'resolved' || t.scope === 'hosted') ? '' : '<button class="btn btn-primary btn-small" type="button" data-action="resolve-conflict" data-conflict-id="' + escapeHtml(g.id) + '" data-memory-id="' + escapeHtml(m.memoryId) + '"' + (applied ? ' disabled' : '') + '>' + (applied ? 'Fix applied' : 'Use this fix') + '</button>') +
         '</div>';
     }).join('');
     return '<section class="conflict-panel" aria-label="Conflicting fixes">' +
       '<h4>Two stored fixes disagree</h4>' +
       '<p class="conflict-note">Both fixes claim to solve this issue, but they say different things. Pick the one that stands; the other is set aside on the trace. If they are not really about the same issue, dismiss the group.</p>' +
       '<div class="conflict-options">' + options + '</div>' +
-      (t.status === 'resolved' ? '' : '<button class="btn btn-secondary btn-small" type="button" data-action="dismiss-conflict" data-conflict-id="' + escapeHtml(g.id) + '">Not a conflict</button>') +
+      ((t.status === 'resolved' || t.scope === 'hosted') ? '' : '<button class="btn btn-secondary btn-small" type="button" data-action="dismiss-conflict" data-conflict-id="' + escapeHtml(g.id) + '">Not a conflict</button>') +
       '</section>';
   }).join('');
 }
@@ -374,19 +430,20 @@ function renderMatches(t) {
     const storedBy = m.storedByAgent;
     const crossAgent = m.crossAgent === true;
     return '<article class="match-card' + (applied ? ' is-applied' : '') + (isWeak && !applied ? ' is-weak' : '') + '">' +
-      '<h4>' + escapeHtml(m.title) + ' ' + (demo ? '<span class="demo-badge">Demo data</span>' : '') + (isWeak ? ' <span class="weak-badge">Weak match</span>' : '') + '</h4>' +
+      '<h4>' + escapeHtml(m.title) + ' ' + (demo ? '<span class="demo-badge">Demo data</span>' : '') + (m.source === 'sandbox' ? ' <span class="demo-badge">Your sandbox</span>' : '') + (isWeak ? ' <span class="weak-badge">Weak match</span>' : '') + '</h4>' +
       '<p><span class="match-score' + (isWeak ? ' low' : '') + '">relevance ' + (m.score === null ? 'n/a' : m.score.toFixed(2)) + '</span>' + (typeof m.rankScore === 'number' ? ' <span class="match-rank">evidence rank ' + m.rankScore.toFixed(2) + '</span>' : '') + (isWeak ? ' - below the ' + MATCH_CONFIDENCE_THRESHOLD.toFixed(2) + ' confidence gate. Read it if useful, but do not apply it unless the symptoms truly match.' : '') + '</p>' +
       learningBadges(m) +
       (storedBy ? '<p class="match-stored-by">Stored by ' + escapeHtml(storedBy.name) + (crossAgent ? ' <span class="cross-agent-badge">Cross-agent reuse</span>' : '') + '</p>' : '') +
       (crossAgent ? '<p class="match-cross-note">This fix was stored by another agent. Applying it reuses shared team memory.</p>' : '') +
       '<p class="match-fix">' + escapeHtml(m.trace.fix || m.text.slice(0, 280)) + '</p>' +
-      '<p class="match-meta">Memory <code>' + escapeHtml(m.memoryId) + '</code>' + (m.createdAt ? ' · stored ' + escapeHtml(formatTime(m.createdAt)) : '') + '</p>' +
+      '<p class="match-meta">' + (m.source === 'sandbox' ? 'Sandbox resolution' : 'Memory') + ' <code>' + escapeHtml(m.memoryId) + '</code>' + (m.createdAt ? ' · stored ' + escapeHtml(formatTime(m.createdAt)) : '') + (m.artifactHash ? ' · decision packet <code>' + escapeHtml(m.artifactHash.slice(0, 12)) + '…</code>' : '') + '</p>' +
       (applied ? '<p class="match-applied">Applied to the draft reply.</p>' : '') +
       (isWeak && !applied && t.status !== 'resolved' && state.weakOverrideId === m.memoryId
         ? '<div class="weak-override" role="alert"><p><strong>Override a weak match?</strong> Relevance ' + (m.score === null ? 'n/a' : m.score.toFixed(2)) + ' is below the ' + MATCH_CONFIDENCE_THRESHOLD.toFixed(2) + ' gate. Only continue if the symptoms truly match. The override and its score will be recorded on the decision trace.</p><div class="match-actions"><button class="btn btn-primary btn-small" type="button" data-action="confirm-weak-override" data-memory-id="' + escapeHtml(m.memoryId) + '">Yes, apply this weak match</button><button class="btn btn-secondary btn-small" type="button" data-action="cancel-weak-override">Cancel</button></div></div>'
         : '<div class="match-actions">' +
-        (t.status === 'resolved' ? '' : '<button class="btn ' + (isWeak && !applied ? 'btn-secondary' : 'btn-primary') + ' btn-small" type="button" data-action="' + (isWeak && !applied ? 'request-weak-override' : 'apply') + '" data-memory-id="' + escapeHtml(m.memoryId) + '"' + (applied ? ' disabled' : '') + '>' + (applied ? 'Fix applied' : (isWeak ? 'Apply anyway' : 'Apply this fix')) + '</button>') +
+        ((t.status === 'resolved' || t.scope === 'hosted') ? '' : '<button class="btn ' + (isWeak && !applied ? 'btn-secondary' : 'btn-primary') + ' btn-small" type="button" data-action="' + (isWeak && !applied ? 'request-weak-override' : 'apply') + '" data-memory-id="' + escapeHtml(m.memoryId) + '"' + (applied ? ' disabled' : '') + '>' + (applied ? 'Fix applied' : (isWeak ? 'Apply anyway' : 'Apply this fix')) + '</button>') +
         '<button class="btn btn-secondary btn-small" type="button" data-action="open-memory" data-memory-id="' + escapeHtml(m.memoryId) + '">Open trace</button>' +
+        (m.artifactHash ? '<button class="btn btn-secondary btn-small" type="button" data-action="open-packet" data-artifact-hash="' + escapeHtml(m.artifactHash) + '">Open decision packet</button>' : '') +
       '</div>') +
       '</article>';
   }).join('');
@@ -394,7 +451,7 @@ function renderMatches(t) {
 
 function renderDraft(t) {
   $('draftText').value = t.draftReply || '';
-  $('draftText').disabled = t.status === 'resolved';
+  $('draftText').disabled = t.status === 'resolved' || t.scope === 'hosted';
   $('draftState').textContent = t.replySent ? 'Reply sent ' + timeAgo(t.replySentAt) + '.' : (t.draftReply ? 'Draft ready.' : 'No draft yet.');
   $('draftState').className = 'draft-state' + (t.replySent ? ' ok' : '');
   $('draftNote').textContent = '';
@@ -422,10 +479,10 @@ function renderResolveForm(t) {
     state.resolveFormTicketId = t.id;
     state.resolveFormAppliedId = appliedId;
   }
-  $('resolveDiagnosis').disabled = t.status === 'resolved';
-  $('resolveFix').disabled = t.status === 'resolved';
-  $('resolveVerification').disabled = t.status === 'resolved';
-  $('resolveOutcome').disabled = t.status === 'resolved';
+  $('resolveDiagnosis').disabled = t.status === 'resolved' || t.scope === 'hosted';
+  $('resolveFix').disabled = t.status === 'resolved' || t.scope === 'hosted';
+  $('resolveVerification').disabled = t.status === 'resolved' || t.scope === 'hosted';
+  $('resolveOutcome').disabled = t.status === 'resolved' || t.scope === 'hosted';
 }
 
 const TRACE_LABELS = {
@@ -443,6 +500,9 @@ const TRACE_LABELS = {
   'resolution-stored': 'Resolution stored',
   'memory-promoted': 'Memory promoted',
   'memory-corrected': 'Memory corrected',
+  sandbox: 'Sandbox session',
+  'decision-packet-stored': 'Decision packet stored',
+  'evidence-promoted': 'Promoted to hosted evidence',
 };
 
 function renderTrace(t) {
@@ -549,7 +609,7 @@ async function sendReply() {
     const data = await api('/api/tickets/' + encodeURIComponent(t.id) + '/send-reply', { method: 'POST', body: '{}' });
     state.selectedTicket = data.ticket;
     renderTicketDetail();
-    $('draftNote').textContent = 'Reply sent to ' + t.customer + ' and logged to the Meko conversation.';
+    $('draftNote').textContent = t.scope === 'sandbox' ? 'Reply sent inside your sandbox session and kept on this ticket.' : 'Reply sent to ' + t.customer + ' and logged to the Meko conversation.';
     $('draftNote').className = 'field-note ok';
     clearBusy('send', btn, 'Reply sent', true);
   } catch (err) {
@@ -589,9 +649,11 @@ async function resolveTicket() {
     renderTicketDetail();
     await loadTickets();
     await loadMetrics();
-    $('resolveNote').textContent = 'Resolution stored in Meko. Memory ' + (data.ticket.resolution.memoryId || '') + '.';
+    $('resolveNote').textContent = data.ticket.scope === 'sandbox'
+      ? 'Resolved in your sandbox. Decision packet artifact ' + String(data.ticket.resolution.artifactHash || '').slice(0, 12) + '… stored in Meko. Hosted evidence unchanged.'
+      : 'Resolution stored in Meko. Memory ' + (data.ticket.resolution.memoryId || '') + '. Decision packet artifact stored.';
     $('resolveNote').className = 'field-note ok';
-    showToast('Resolved and stored in memory.');
+    showToast(data.ticket.scope === 'sandbox' ? 'Resolved in sandbox. Decision packet stored.' : 'Resolved and stored in memory.');
     clearBusy('resolve', btn, 'Resolved and stored', true);
   } catch (err) {
     $('resolveNote').textContent = err.message + ' ' + (err.recovery || '');
@@ -729,9 +791,14 @@ async function toggleConversationLog() {
 
 async function loadMetrics() {
   try {
-    const data = await api('/api/metrics');
+    const [data, sandbox] = await Promise.all([
+      api('/api/metrics?scope=hosted'),
+      api('/api/metrics?scope=sandbox').catch(() => null),
+    ]);
     state.metrics = data;
+    state.sandboxMetrics = sandbox;
     renderMetrics(data);
+    renderSandboxMetrics(sandbox);
     const total = data.memories ? data.memories.totalMemories : null;
     $('memoryCount').textContent = total === null ? '- memories' : total + (total === 1 ? ' memory' : ' memories');
   } catch (err) {
@@ -740,6 +807,17 @@ async function loadMetrics() {
     $('dashboardError').hidden = false;
     $('dashboardError').textContent = 'Numbers could not be computed: ' + err.message + ' ' + (err.recovery || '');
   }
+}
+
+function renderSandboxMetrics(data) {
+  if (!data) return;
+  $('sandboxTotalResolved').textContent = String(data.totalResolved);
+  $('sandboxMemoryResolved').textContent = String(data.memoryResolved);
+  $('sandboxReuseRate').textContent = data.reuseRatePercent + '%';
+  $('sandboxArtifactPackets').textContent = String(data.artifactPackets || 0);
+  $('sandboxMetricsNote').textContent = data.totalResolved === 0
+    ? 'No sandbox resolutions yet. Resolve a sandbox ticket and its decision packet count will appear here, while hosted proof stays exactly as it was.'
+    : 'Sandbox numbers are yours alone: ' + data.memoryResolved + ' of ' + data.totalResolved + ' sandbox tickets solved from memory, ' + data.minutesSaved + ' minutes saved in sandbox. Hosted proof above did not move.';
 }
 
 function renderMetrics(data) {
@@ -758,6 +836,7 @@ function renderMetrics(data) {
   $('metricAvgHandle').textContent = data.avgHandleMinutes === null ? '-' : data.avgHandleMinutes + ' min';
   $('metricProvenReuse').textContent = data.learning ? String(data.learning.provenReuseEvents) : '-';
   $('metricConflictDecisions').textContent = data.learning ? String(data.learning.conflictDecisions) : '-';
+  $('metricArtifactPackets').textContent = String(data.artifactPackets || 0);
   if (data.memories) {
     $('metricStoredResolutions').textContent = String(data.memories.memories);
     $('metricMemories').textContent = String(data.memories.totalMemories);
@@ -817,7 +896,8 @@ function renderMemories() {
       '<p class="match-fix">' + escapeHtml(m.trace.fix || m.text.slice(0, 280)) + '</p>' +
       (storedBy ? '<p class="match-stored-by">Stored by ' + escapeHtml(storedBy.name) + '</p>' : '') +
       '<p class="match-meta"><span>Memory <code>' + escapeHtml(m.id) + '</code></span>' + (m.createdAt ? '<span>stored ' + escapeHtml(formatTime(m.createdAt)) + '</span>' : '') + (m.metadata && m.metadata.customer ? '<span>' + escapeHtml(m.metadata.customer) + '</span>' : '') + '</p>' +
-      '<div class="match-actions"><button class="btn btn-secondary btn-small" type="button" data-action="open-memory" data-memory-id="' + escapeHtml(m.id) + '">Open trace</button></div>' +
+      '<div class="match-actions"><button class="btn btn-secondary btn-small" type="button" data-action="open-memory" data-memory-id="' + escapeHtml(m.id) + '">Open trace</button>' +
+      (m.metadata && m.metadata.artifactHash ? '<button class="btn btn-secondary btn-small" type="button" data-action="open-packet" data-artifact-hash="' + escapeHtml(m.metadata.artifactHash) + '">Open decision packet</button>' : '') + '</div>' +
       '</article>';
   }).join('');
 }
@@ -853,14 +933,50 @@ function openMemoryDialog(memoryId) {
   $('memoryTraceFields').innerHTML = fields.map(([label, value]) =>
     '<dt>' + escapeHtml(label) + '</dt><dd>' + escapeHtml(value || '-') + '</dd>').join('');
   $('memoryEditText').value = text;
+  const packetHash = (memory && memory.artifactHash) || (memory && memory.metadata && memory.metadata.artifactHash) || '';
+  $('memoryPacketBtn').hidden = !packetHash;
+  $('memoryPacketBtn').dataset.artifactHash = packetHash;
   $('memoryEditError').hidden = true;
   $('memoryEditNote').textContent = '';
   openDialog('memoryDialog', 'closeMemoryBtn');
 }
 
+async function openPacketDialog(hash) {
+  if (!hash) return;
+  $('packetDialogTitle').textContent = 'Decision packet';
+  $('packetDialogMeta').textContent = 'Reading the artifact back from Meko…';
+  $('packetFields').innerHTML = '';
+  $('packetJson').value = '';
+  $('packetError').hidden = true;
+  openDialog('packetDialog', 'closePacketBtn');
+  try {
+    const data = await api('/api/artifacts/' + encodeURIComponent(hash));
+    const packet = data.packet;
+    $('packetDialogTitle').textContent = packet.ticket.title || 'Decision packet';
+    $('packetDialogMeta').innerHTML = 'Artifact <code>' + escapeHtml(data.artifact.contentHash) + '</code> · ' + escapeHtml(data.artifact.filename || '') + ' · ' + data.artifact.sizeBytes + ' bytes · scope ' + escapeHtml(packet.scope);
+    const fields = [
+      ['Ticket', packet.ticket.title],
+      ['Customer', packet.ticket.customer],
+      ['Matches considered', String((packet.matchesConsidered || []).length)],
+      ['Applied memory', packet.appliedMemoryId || 'None, solved fresh'],
+      ['Diagnosis', packet.resolution.diagnosis],
+      ['Fix applied', packet.resolution.fix],
+      ['Verification', packet.resolution.verification],
+      ['Outcome', packet.resolution.outcome],
+    ];
+    $('packetFields').innerHTML = fields.map(([label, value]) => '<dt>' + escapeHtml(label) + '</dt><dd>' + escapeHtml(value || '-') + '</dd>').join('');
+    $('packetJson').value = JSON.stringify(packet, null, 2);
+  } catch (err) {
+    $('packetDialogMeta').textContent = '';
+    $('packetError').hidden = false;
+    $('packetError').textContent = err.message + ' ' + (err.recovery || '');
+  }
+}
+
 // --- New ticket -----------------------------------------------------------------
 
 function openNewTicket() {
+  if (state.scope !== 'sandbox') switchScope('sandbox');
   openDialog('newTicketDialog', 'newTitle');
   $('newTitleError').hidden = true;
   $('newDescriptionError').hidden = true;
@@ -906,30 +1022,6 @@ async function createTicket(event) {
   }
 }
 
-// --- Seed -----------------------------------------------------------------------
-
-async function seedDemo() {
-  const btn = $('seedBtn');
-  const status = $('seedStatus');
-  if (setBusy('seed', btn, 'Loading demo data…')) return;
-  status.textContent = 'Loading demo data into memory…';
-  status.className = 'seed-status';
-  try {
-    const data = await api('/api/seed-demo', { method: 'POST', body: '{}' });
-    if (data.created.length > 0) state.memoriesDirty = true;
-    status.textContent = data.created.length + ' demo resolutions stored, ' + data.skipped.length + ' already in memory.';
-    status.className = 'seed-status ok';
-    showToast('Demo data loaded into memory.');
-    await loadHealth();
-    await loadMetrics();
-    clearBusy('seed', btn, 'Demo data loaded', true);
-  } catch (err) {
-    status.textContent = 'Could not load demo data: ' + err.message + ' ' + (err.recovery || '');
-    status.className = 'seed-status err';
-    clearBusy('seed', btn, null);
-  }
-}
-
 // --- Views ----------------------------------------------------------------------
 
 function switchView(view) {
@@ -950,8 +1042,9 @@ function switchView(view) {
 // --- Wiring -----------------------------------------------------------------------
 
 document.addEventListener('click', (event) => {
-  const target = event.target.closest('[data-action], [data-ticket-id], [data-view], [data-agent-id]');
+  const target = event.target.closest('[data-action], [data-ticket-id], [data-view], [data-agent-id], [data-scope]');
   if (!target) return;
+  if (target.dataset.scope) { switchScope(target.dataset.scope); return; }
   if (target.dataset.agentId) { switchAgent(target.dataset.agentId); return; }
   if (target.dataset.view) { switchView(target.dataset.view); return; }
   if (target.dataset.ticketId) { selectTicket(target.dataset.ticketId); return; }
@@ -967,6 +1060,7 @@ document.addEventListener('click', (event) => {
   if (action === 'resolve-conflict') resolveConflict(target.dataset.conflictId, target.dataset.memoryId, target);
   if (action === 'dismiss-conflict') dismissConflict(target.dataset.conflictId, target);
   if (action === 'open-memory') openMemoryDialog(target.dataset.memoryId);
+  if (action === 'open-packet') openPacketDialog(target.dataset.artifactHash);
 });
 
 $('wordmark').addEventListener('click', (event) => { event.preventDefault(); switchView('queue'); });
@@ -979,18 +1073,23 @@ $('saveDraftBtn').addEventListener('click', saveDraft);
 $('sendReplyBtn').addEventListener('click', sendReply);
 $('resolveBtn').addEventListener('click', resolveTicket);
 $('conversationBtn').addEventListener('click', toggleConversationLog);
-$('seedBtn').addEventListener('click', seedDemo);
 $('refreshMemoriesBtn').addEventListener('click', () => loadMemories(true));
 $('closeMemoryBtn').addEventListener('click', () => closeDialog('memoryDialog'));
+$('memoryPacketBtn').addEventListener('click', () => { const hash = $('memoryPacketBtn').dataset.artifactHash; closeDialog('memoryDialog'); openPacketDialog(hash); });
+$('packetBtn').addEventListener('click', () => openPacketDialog($('packetBtn').dataset.artifactHash));
+$('closePacketBtn').addEventListener('click', () => closeDialog('packetDialog'));
+$('packetDialog').addEventListener('click', (event) => { if (event.target === $('packetDialog')) closeDialog('packetDialog'); });
 $('memoryDialog').addEventListener('click', (event) => { if (event.target === $('memoryDialog')) closeDialog('memoryDialog'); });
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') {
-    if (!$('memoryDialog').hidden) closeDialog('memoryDialog');
+    if (!$('packetDialog').hidden) closeDialog('packetDialog');
+    else if (!$('memoryDialog').hidden) closeDialog('memoryDialog');
     else if (!$('newTicketDialog').hidden) closeDialog('newTicketDialog');
     return;
   }
   if (event.key !== 'Tab') return;
-  const open = !$('memoryDialog').hidden ? $('memoryDialog')
+  const open = !$('packetDialog').hidden ? $('packetDialog')
+    : !$('memoryDialog').hidden ? $('memoryDialog')
     : !$('newTicketDialog').hidden ? $('newTicketDialog') : null;
   if (!open) return;
   const focusable = [...open.querySelectorAll('button, input, select, textarea, a[href]')]
@@ -1004,6 +1103,7 @@ document.addEventListener('keydown', (event) => {
 
 // --- Boot -------------------------------------------------------------------------
 
+renderScopeSwitcher();
 loadHealth();
 loadAgents();
 loadTickets();

@@ -12,6 +12,7 @@
 'use strict';
 
 const test = require('node:test');
+const crypto = require('node:crypto');
 const assert = require('node:assert/strict');
 const http = require('node:http');
 const fs = require('node:fs');
@@ -28,6 +29,7 @@ function sseResult(id, textObj) {
 
 function createMockMeko() {
   const memories = new Map();
+  const artifacts = new Map();
   const conversations = new Map();
   let convSeq = 0;
   let memSeq = 0;
@@ -104,6 +106,18 @@ function createMockMeko() {
         if (m) m.text = args.text;
         return send({ status: 'updated', memory_id: args.memory_id });
       }
+      if (name === 'artifact_put') {
+        const bytes = Buffer.from(args.content_base64 || '', 'base64');
+        const hash = crypto.createHash('sha256').update(bytes).digest('hex');
+        artifacts.set(hash, { artifact_id: 'artifact-' + hash.slice(0, 12), content_hash: hash, filename: args.filename, content_type: args.content_type, size_bytes: bytes.length, stored_in: 'db', content_base64: args.content_base64 });
+        const stored = artifacts.get(hash);
+        return send({ artifact_id: stored.artifact_id, content_hash: hash, filename: stored.filename, content_type: stored.content_type, size_bytes: stored.size_bytes, stored_in: 'db' });
+      }
+      if (name === 'artifact_get') {
+        const stored = artifacts.get(args.content_hash);
+        if (!stored) return send({ error: 'ARTIFACT_NOT_FOUND' });
+        return send(stored);
+      }
       if (name === 'memory_promote') {
         for (const id of args.memory_ids || []) {
           const m = memories.get(id);
@@ -126,7 +140,7 @@ function createMockMeko() {
 }
 
 async function api(base, path, options) {
-  const res = await fetch(base + path, { headers: { 'Content-Type': 'application/json' }, ...options });
+  const res = await fetch(base + path, { ...options, headers: { 'Content-Type': 'application/json', 'x-sandbox-session': 'test-sandbox-session-0001', ...((options && options.headers) || {}) } });
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error('HTTP ' + res.status + ' ' + path + ': ' + JSON.stringify(body.error || body).slice(0, 300));
   return body;
@@ -189,12 +203,12 @@ test('tickets carry an agentId: explicit, default, and unknown fallback', async 
 
   // The queue filter shows one agent's tickets only; an unknown
   // ?agent= value returns the full queue instead of one agent's.
-  const mayaQueue = await api(base, '/api/tickets?agent=maya');
+  const mayaQueue = await api(base, '/api/tickets?agent=maya&scope=sandbox');
   assert.equal(mayaQueue.tickets.length, 1);
   assert.equal(mayaQueue.tickets[0].id, maya.ticket.id);
-  const rakaQueue = await api(base, '/api/tickets?agent=raka');
+  const rakaQueue = await api(base, '/api/tickets?agent=raka&scope=sandbox');
   assert.equal(rakaQueue.tickets.length, 2);
-  const bogusQueue = await api(base, '/api/tickets?agent=bogus');
+  const bogusQueue = await api(base, '/api/tickets?agent=bogus&scope=sandbox');
   assert.equal(bogusQueue.tickets.length, 3);
 });
 
@@ -225,17 +239,12 @@ test('cross-agent reuse: Raka stores, Maya finds, applies, and stores as Maya', 
   assert.equal(resolvedA.ticket.status, 'resolved');
   assert.equal(resolvedA.ticket.resolution.agentId, 'raka');
   assert.equal(resolvedA.ticket.resolution.agentName, 'Raka');
-  assert.match(resolvedA.ticket.trace.at(-1).detail, /by Raka/);
-  const memoryIdA = resolvedA.ticket.resolution.memoryId;
-  assert.ok(memoryIdA, 'Raka stored a memory');
-
-  // The stored memory itself carries the storing agent in its metadata.
+  assert.match(resolvedA.ticket.trace.find((step) => step.step === 'resolution-stored').detail, /by Raka/);
+  const memoryIdA = 'sandbox:' + ticketA.id;
+  assert.equal(resolvedA.ticket.resolution.memoryId, null, 'sandbox resolve does not write shared memory');
+  assert.match(resolvedA.ticket.resolution.artifactHash, /^[a-f0-9]{64}$/, 'sandbox resolve stores a decision packet artifact');
   const listed = await api(base, '/api/memories');
-  const stored = listed.memories.find((m) => m.id === memoryIdA);
-  assert.ok(stored, 'stored memory is listed');
-  assert.equal(stored.metadata.agentId, 'raka');
-  assert.equal(stored.metadata.agentName, 'Raka');
-  assert.deepEqual(stored.storedByAgent, { id: 'raka', name: 'Raka' });
+  assert.ok(!listed.memories.some((m) => m.id === memoryIdA), 'sandbox resolution is not listed as hosted memory');
 
   // Agent B (Maya) opens the same issue and searches the SAME datapack.
   const createdB = await api(base, '/api/tickets', {
@@ -273,10 +282,9 @@ test('cross-agent reuse: Raka stores, Maya finds, applies, and stores as Maya', 
   assert.equal(resolvedB.ticket.resolution.fromMemory, true);
   assert.equal(resolvedB.ticket.resolution.agentId, 'maya');
   assert.equal(resolvedB.ticket.resolution.agentName, 'Maya');
+  assert.match(resolvedB.ticket.resolution.artifactHash, /^[a-f0-9]{64}$/);
   const listedAfter = await api(base, '/api/memories');
-  const storedB = listedAfter.memories.find((m) => m.id === resolvedB.ticket.resolution.memoryId);
-  assert.equal(storedB.metadata.agentId, 'maya');
-  assert.deepEqual(storedB.storedByAgent, { id: 'maya', name: 'Maya' });
+  assert.ok(!listedAfter.memories.some((m) => m.metadata && m.metadata.ticketId === ticketB.id), 'sandbox reuse does not pollute hosted memories');
 });
 
 test('agent switcher UI shows both agents', async () => {

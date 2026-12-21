@@ -17,6 +17,8 @@ const { buildLearningSignals, applyLearningToMatches, knowledgeMatchScore, summa
 const { computeMetrics, handleMinutesBetween, minutesSavedForTicket, BASELINE_HANDLE_MINUTES } = require('./lib/metrics');
 const { checkRateLimit, getHeader } = require('./lib/rate-limit');
 const { SEED_TICKETS, buildMemoryText } = require('./lib/seed-data');
+const { buildDecisionPacket, parseDecisionPacket } = require('./lib/decision-packet');
+const { sandboxContext, ticketScope, ownsSandboxTicket, sessionScope } = require('./lib/sandbox');
 
 // --- Config -----------------------------------------------------------------
 // Load a local .env file when present (plain KEY=VALUE lines). The real key
@@ -120,10 +122,62 @@ function buildDraftReply(ticket, trace) {
 }
 
 function publicTicket(ticket) {
+  if (!ticket) return ticket;
   // Tickets stored before agents existed carry no agentId; they belong
   // to the default agent rather than to nobody.
-  if (ticket && !ticket.agentId) ticket.agentId = resolveAgentId(ticket.agentId);
+  const copy = { ...ticket };
+  if (!copy.agentId) copy.agentId = resolveAgentId(copy.agentId);
+  copy.scope = ticketScope(copy);
+  copy.readOnly = copy.scope === 'hosted';
+  delete copy.sandboxOwnerHash;
+  return copy;
+}
+
+function isOperator(req) {
+  const sent = getHeader(req, 'x-operator-token');
+  const expected = Buffer.from(String(OPERATOR_TOKEN || ''));
+  const provided = Buffer.from(typeof sent === 'string' ? sent : '');
+  return expected.length > 0 && provided.length === expected.length
+    && crypto.timingSafeEqual(provided, expected);
+}
+
+async function getAccessibleTicket(id, context, req, write) {
+  const ticket = await ticketStore().getTicket(id);
+  if (!ticket) throw httpError(404, 'NOT_FOUND', 'No ticket with id ' + id + ' exists.', 'Go back to the queue and pick a ticket from the list.');
+  if (ticketScope(ticket) === 'sandbox' && !ownsSandboxTicket(ticket, context) && !isOperator(req)) {
+    // Another visitor's sandbox ticket is indistinguishable from a
+    // missing ticket, so session ownership cannot be probed.
+    throw httpError(404, 'NOT_FOUND', 'No ticket with id ' + id + ' exists.', 'Go back to the queue and pick a ticket from the list.');
+  }
+  if (write && ticketScope(ticket) === 'hosted' && !isOperator(req)) {
+    throw httpError(403, 'HOSTED_EVIDENCE_READ_ONLY', 'Hosted evidence tickets are read-only in the public demo.', 'Open My sandbox to work your own ticket without changing the hosted proof.');
+  }
   return ticket;
+}
+
+function scopedTickets(tickets, scope, context) {
+  return tickets.filter((ticket) => {
+    if (scope === 'sandbox') return ownsSandboxTicket(ticket, context);
+    return ticketScope(ticket) === 'hosted';
+  });
+}
+
+function scopedSessions(sessions, scope, context) {
+  return sessions.filter((entry) => {
+    if (scope === 'sandbox') return sessionScope(entry) === 'sandbox' && context && entry.sandboxOwnerHash === context.ownerHash;
+    return sessionScope(entry) === 'hosted';
+  });
+}
+
+async function storeDecisionPacket(ticket, resolution, scope, conversationId, sourcePacketHash) {
+  const built = buildDecisionPacket({ ticket, resolution, scope, sourcePacketHash });
+  const stored = await meko.putArtifact({
+    filename: built.filename,
+    content: built.content,
+    contentType: built.contentType,
+    conversationId,
+  });
+  return { ...stored, filename: built.filename };
 }
 
 function storedByForMatch(match, ticketAgentId) {
@@ -234,12 +288,7 @@ function checkLength(value, field) {
 // the x-operator-token header.
 const OPERATOR_TOKEN = process.env.OPERATOR_TOKEN || process.env.MEKO_OPERATOR_TOKEN || '';
 function requireOperator(req, action) {
-  const sent = getHeader(req, 'x-operator-token');
-  const expected = Buffer.from(String(OPERATOR_TOKEN || ''));
-  const provided = Buffer.from(typeof sent === 'string' ? sent : '');
-  const matches = expected.length > 0 && provided.length === expected.length
-    && crypto.timingSafeEqual(provided, expected);
-  if (!matches) {
+  if (!isOperator(req)) {
     throw httpError(403, 'OPERATOR_ONLY', (action || 'This action') + ' needs the operator token.', 'Send the operator token as the x-operator-token header.');
   }
 }
@@ -261,6 +310,7 @@ async function withTicketAction(ticketId, action, fn) {
 // Make sure the ticket has a Meko conversation (trace nesting). Creates one
 // on demand when a previous attempt failed or the ticket predates it.
 async function ensureConversation(ticket) {
+  if (ticketScope(ticket) === 'sandbox') return housekeepingConversation();
   if (ticket.conversationId) return ticket.conversationId;
   const conv = await meko.createConversation('Ticket: ' + ticket.title, { ticketId: ticket.id });
   ticket.conversationId = conv.id;
@@ -376,22 +426,36 @@ async function handleListAgents() {
   return { agents: AGENTS };
 }
 
-async function handleListTickets(agentId) {
-  const tickets = (await ticketStore().listTickets()).slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+async function handleListTickets(agentId, scope, context) {
+  const wantedScope = scope === 'sandbox' ? 'sandbox' : 'hosted';
+  if (wantedScope === 'sandbox' && !context) {
+    throw httpError(400, 'SANDBOX_SESSION_REQUIRED', 'A sandbox session is required to list sandbox tickets.', 'Reload the demo so your browser can start a sandbox session.');
+  }
+  const tickets = scopedTickets(await ticketStore().listTickets(), wantedScope, context)
+    .slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   // An unknown ?agent= value is ignored (full queue) rather than silently
   // mapped to one agent's queue.
   const filtered = agentId && isValidAgentId(agentId) ? tickets.filter((t) => resolveAgentId(t.agentId) === agentId) : tickets;
-  return { tickets: filtered.map(publicTicket) };
+  return { tickets: filtered.map(publicTicket), scope: wantedScope };
 }
 
-async function handleCreateTicket(body) {
+async function handleCreateTicket(body, context, req) {
   requireFields(body, ['title', 'description']);
   checkLength(body.title, 'title');
   checkLength(body.description, 'description');
   assertPlainObject(body);
   const agent = getAgent(resolveAgentId(typeof body.agentId === 'string' ? body.agentId : undefined));
+  const wantsHosted = body.scope === 'hosted';
+  if (wantsHosted && !isOperator(req)) {
+    throw httpError(403, 'OPERATOR_ONLY', 'Creating a hosted evidence ticket needs the operator token.', 'Work in My sandbox, or ask the operator to promote a verified sandbox resolution to hosted evidence.');
+  }
+  if (!wantsHosted && !context) {
+    throw httpError(400, 'SANDBOX_SESSION_REQUIRED', 'A sandbox session is required to create a ticket.', 'Reload the demo so your browser can start a sandbox session.');
+  }
   const ticket = {
     id: newTicketId(),
+    scope: wantsHosted ? 'hosted' : 'sandbox',
+    sandboxOwnerHash: wantsHosted ? null : context.ownerHash,
     agentId: agent.id,
     title: body.title.trim(),
     customer: optionalString(body, 'customer', 'Unknown customer'),
@@ -412,23 +476,23 @@ async function handleCreateTicket(body) {
     trace: [],
   };
   traceStep(ticket, 'intake', 'Ticket opened by ' + agent.name + ': ' + ticket.title + ' (' + ticket.channel + ', ' + ticket.customer + ').');
-  try {
-    const conv = await meko.createConversation('Ticket: ' + ticket.title, { ticketId: ticket.id, agentId: agent.id });
-    ticket.conversationId = conv.id;
-    traceStep(ticket, 'conversation', 'Trace conversation opened in Meko.', conv.id);
-  } catch (err) {
-    // Intake still succeeds: the ticket is safe locally and the search step
-    // retries the conversation. The failure is recorded on the trace.
-    traceStep(ticket, 'conversation-failed', 'Meko conversation could not be opened: ' + err.message + ' Search will retry when run.');
+  if (ticket.scope === 'sandbox') {
+    traceStep(ticket, 'sandbox', 'Opened in your sandbox session. Hosted evidence, hosted metrics, and shared memory stay unchanged until an operator promotes a verified resolution.');
+  } else {
+    try {
+      const conv = await meko.createConversation('Ticket: ' + ticket.title, { ticketId: ticket.id, agentId: agent.id });
+      ticket.conversationId = conv.id;
+      traceStep(ticket, 'conversation', 'Trace conversation opened in Meko.', conv.id);
+    } catch (err) {
+      traceStep(ticket, 'conversation-failed', 'Meko conversation could not be opened: ' + err.message + ' Search will retry when run.');
+    }
   }
   await ticketStore().saveTicket(ticket);
-  return { ticket };
+  return { ticket: publicTicket(ticket) };
 }
 
-async function handleGetTicket(id) {
-  const ticket = await ticketStore().getTicket(id);
-  if (!ticket) throw httpError(404, 'NOT_FOUND', 'No ticket with id ' + id + ' exists.', 'Go back to the queue and pick a ticket from the list.');
-  return { ticket: publicTicket(ticket) };
+async function handleGetTicket(id, context, req) {
+  return { ticket: publicTicket(await getAccessibleTicket(id, context, req, false)) };
 }
 
 function matchFromMemory(memory, ticket, source, score) {
@@ -448,6 +512,7 @@ function matchFromMemory(memory, ticket, source, score) {
     storedByAgent: attribution.storedByAgent,
     crossAgent: attribution.crossAgent,
     createdAt: memory.createdAt,
+    artifactHash: (memory.metadata && memory.metadata.artifactHash) || null,
   };
 }
 
@@ -470,9 +535,58 @@ async function knowledgeMatches(ticket, query, existingIds) {
   }
 }
 
-async function handleSearchTicket(id) {
-  const ticket = await ticketStore().getTicket(id);
-  if (!ticket) throw httpError(404, 'NOT_FOUND', 'No ticket with id ' + id + ' exists.', 'Go back to the queue and pick a ticket from the list.');
+function sandboxMatchFromTicket(source, current, score) {
+  const resolution = source.resolution || {};
+  const trace = {
+    title: source.title,
+    customer: source.customer,
+    channel: source.channel,
+    symptoms: source.description,
+    diagnosis: resolution.diagnosis || '',
+    fix: resolution.fix || '',
+    verification: resolution.verification || '',
+    outcome: resolution.outcome || '',
+  };
+  const tokens = issueTokens(source.title, source.description);
+  return {
+    memoryId: 'sandbox:' + source.id,
+    score,
+    rawSimilarityScore: null,
+    scoreSource: 'sandbox-text',
+    source: 'sandbox',
+    promoted: false,
+    title: source.title,
+    text: buildMemoryText({ title: source.title, customer: source.customer, channel: source.channel, symptoms: source.description, diagnosis: trace.diagnosis, fix: trace.fix, verification: trace.verification, outcome: trace.outcome }),
+    trace,
+    metadata: { kind: 'resolution', scope: 'sandbox', agentId: source.agentId, agentName: agentNameFor(source.agentId), issueTokens: tokens, issueFingerprint: issueFingerprint(tokens), artifactHash: resolution.artifactHash || null },
+    storedByAgent: { id: source.agentId, name: agentNameFor(source.agentId) },
+    crossAgent: resolveAgentId(source.agentId) !== resolveAgentId(current.agentId),
+    createdAt: resolution.resolvedAt || source.createdAt,
+    artifactHash: resolution.artifactHash || null,
+  };
+}
+
+function agentNameFor(agentId) {
+  return getAgent(resolveAgentId(agentId)).name;
+}
+
+async function sandboxMatches(ticket, query, context) {
+  if (ticketScope(ticket) !== 'sandbox' || !context) return [];
+  const own = scopedTickets(await ticketStore().listTickets(), 'sandbox', context)
+    .filter((entry) => entry.id !== ticket.id && entry.status === 'resolved' && entry.resolution && entry.resolution.fix);
+  return own
+    .map((entry) => {
+      const trace = { title: entry.title, symptoms: entry.description };
+      return { entry, score: knowledgeMatchScore(query, { trace }) };
+    })
+    .filter((entry) => entry.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 5)
+    .map((entry) => sandboxMatchFromTicket(entry.entry, ticket, entry.score));
+}
+
+async function handleSearchTicket(id, context, req) {
+  const ticket = await getAccessibleTicket(id, context, req, true);
   if (ticket.status === 'resolved') {
     throw httpError(400, 'ALREADY_RESOLVED', 'This ticket is already resolved.', 'Open a new ticket for a new issue.');
   }
@@ -490,12 +604,15 @@ async function handleSearchTicket(id) {
     query,
     new Set(memoryMatches.map((match) => match.memoryId)),
   );
+  const ownSandboxMatches = await sandboxMatches(ticket, query, context);
+  const allTickets = await ticketStore().listTickets();
+  const allSessions = await ticketStore().readSessions();
   const signals = buildLearningSignals({
-    tickets: await ticketStore().listTickets(),
-    sessions: await ticketStore().readSessions(),
+    tickets: [...scopedTickets(allTickets, 'hosted', null), ...scopedTickets(allTickets, 'sandbox', context)],
+    sessions: [...scopedSessions(allSessions, 'hosted', null), ...scopedSessions(allSessions, 'sandbox', context)],
   });
   ticket.matches = applyLearningToMatches(
-    [...memoryMatches, ...(knowledge || [])],
+    [...memoryMatches, ...(knowledge || []), ...ownSandboxMatches],
     signals,
   ).slice(0, 5);
   const top = ticket.matches[0];
@@ -535,7 +652,7 @@ async function handleSearchTicket(id) {
     conversationId,
   );
   await ticketStore().saveTicket(ticket);
-  return { ticket, matches: ticket.matches, conflicts: ticket.conflicts };
+  return { ticket: publicTicket(ticket), matches: ticket.matches, conflicts: ticket.conflicts };
 }
 
 // Shared by apply and conflict resolution: put a stored fix on the
@@ -558,9 +675,8 @@ function applyMemoryToTicket(ticket, memory, score, match) {
   return { trace, attribution };
 }
 
-async function handleApply(id, body) {
-  const ticket = await ticketStore().getTicket(id);
-  if (!ticket) throw httpError(404, 'NOT_FOUND', 'No ticket with id ' + id + ' exists.', 'Go back to the queue and pick a ticket from the list.');
+async function handleApply(id, body, context, req) {
+  const ticket = await getAccessibleTicket(id, context, req, true);
   if (ticket.status === 'resolved') throw httpError(400, 'ALREADY_RESOLVED', 'This ticket is already resolved.', 'Open a new ticket for a new issue.');
   if (!body || typeof body.memoryId !== 'string' || !body.memoryId) {
     throw httpError(400, 'MISSING_FIELD', 'Pick a memory to apply.', 'Run the memory search first, then pick a match.');
@@ -573,20 +689,29 @@ async function handleApply(id, body) {
   if (isWeak && body.weakOverride !== true) {
     throw httpError(400, 'WEAK_MATCH_OVERRIDE_REQUIRED', 'That match is below the 0.50 confidence gate.', 'Read it first. Apply it only through the explicit weak match override if the symptoms truly match, or solve the ticket fresh.');
   }
-  const conversationId = await ensureConversation(ticket);
-  const memory = await meko.getMemory(body.memoryId, conversationId);
-  if (!memory || !memory.id) {
-    throw httpError(404, 'MEMORY_NOT_FOUND', 'Meko could not read that memory. It may have been deleted.', 'Run the memory search again and pick a match from the fresh results.');
-  }
-  if (!parseMemoryText(memory.text).fix) {
-    throw httpError(400, 'NO_FIX', 'That memory holds no stored fix to apply.', 'Pick a match with a stored fix, or solve the ticket fresh.');
+  let memory;
+  if (match.source === 'sandbox') {
+    const source = await getAccessibleTicket(body.memoryId.slice('sandbox:'.length), context, req, false);
+    if (!source.resolution || !source.resolution.fix) {
+      throw httpError(400, 'NO_FIX', 'That sandbox resolution holds no stored fix to apply.', 'Pick a match with a stored fix, or solve the ticket fresh.');
+    }
+    memory = { id: body.memoryId, text: match.text, metadata: match.metadata };
+  } else {
+    const conversationId = await ensureConversation(ticket);
+    memory = await meko.getMemory(body.memoryId, conversationId);
+    if (!memory || !memory.id) {
+      throw httpError(404, 'MEMORY_NOT_FOUND', 'Meko could not read that memory. It may have been deleted.', 'Run the memory search again and pick a match from the fresh results.');
+    }
+    if (!parseMemoryText(memory.text).fix) {
+      throw httpError(400, 'NO_FIX', 'That memory holds no stored fix to apply.', 'Pick a match with a stored fix, or solve the ticket fresh.');
+    }
   }
   applyMemoryToTicket(ticket, memory, match.score, match);
   if (isWeak) {
     traceStep(ticket, 'weak-match-override', 'Weak match override confirmed by the agent at relevance ' + (typeof match.score === 'number' ? match.score.toFixed(2) : 'n/a') + ', below the 0.50 confidence gate.', memory.id);
   }
   await ticketStore().saveTicket(ticket);
-  return { ticket };
+  return { ticket: publicTicket(ticket) };
 }
 
 function findTicketConflict(ticket, conflictId) {
@@ -598,9 +723,8 @@ function findTicketConflict(ticket, conflictId) {
 // chosen fix, and the trace records which memory was kept and which
 // were set aside. The set-aside memories stay in the match list; only
 // the group is closed.
-async function handleResolveConflict(id, body) {
-  const ticket = await ticketStore().getTicket(id);
-  if (!ticket) throw httpError(404, 'NOT_FOUND', 'No ticket with id ' + id + ' exists.', 'Go back to the queue and pick a ticket from the list.');
+async function handleResolveConflict(id, body, context, req) {
+  const ticket = await getAccessibleTicket(id, context, req, true);
   if (ticket.status === 'resolved') throw httpError(400, 'ALREADY_RESOLVED', 'This ticket is already resolved.', 'Open a new ticket for a new issue.');
   if (!body || typeof body.conflictId !== 'string' || !body.conflictId) {
     throw httpError(400, 'MISSING_FIELD', 'Pick a conflict to resolve.', 'Run the memory search first, then pick a fix from the conflict panel.');
@@ -613,13 +737,19 @@ async function handleResolveConflict(id, body) {
   if (!group.memberIds.includes(body.memoryId)) {
     throw httpError(400, 'NOT_A_MEMBER', 'That memory is not part of this conflict.', 'Pick one of the fixes shown in the conflict panel.');
   }
-  const conversationId = await ensureConversation(ticket);
-  const memory = await meko.getMemory(body.memoryId, conversationId);
-  if (!memory || !memory.id) {
-    throw httpError(404, 'MEMORY_NOT_FOUND', 'Meko could not read that memory. It may have been deleted.', 'Run the memory search again and pick a fix from the fresh results.');
+  const match = (ticket.matches || []).find((m) => m.memoryId === body.memoryId);
+  let memory;
+  if (match && match.source === 'sandbox') {
+    const source = await getAccessibleTicket(body.memoryId.slice('sandbox:'.length), context, req, false);
+    memory = { id: body.memoryId, text: match.text, metadata: match.metadata, resolution: source.resolution };
+  } else {
+    const conversationId = await ensureConversation(ticket);
+    memory = await meko.getMemory(body.memoryId, conversationId);
+    if (!memory || !memory.id) {
+      throw httpError(404, 'MEMORY_NOT_FOUND', 'Meko could not read that memory. It may have been deleted.', 'Run the memory search again and pick a fix from the fresh results.');
+    }
   }
   const member = group.members.find((m) => m.memoryId === body.memoryId);
-  const match = (ticket.matches || []).find((m) => m.memoryId === body.memoryId);
   const { trace, attribution } = applyMemoryToTicket(ticket, memory, member ? member.score : null, match);
   const rejected = group.members.filter((m) => m.memoryId !== body.memoryId);
   const chosenBy = attribution.storedByAgent ? ' (stored by ' + attribution.storedByAgent.name + ')' : '';
@@ -640,15 +770,14 @@ async function handleResolveConflict(id, body) {
   ticket.conflicts = (ticket.conflicts || []).filter((g) => g.id !== group.id);
   ticket.closedConflicts = [...(ticket.closedConflicts || []), group.id];
   await ticketStore().saveTicket(ticket);
-  return { ticket, conflicts: ticket.conflicts };
+  return { ticket: publicTicket(ticket), conflicts: ticket.conflicts };
 }
 
 // Dismiss a conflict group as not a real disagreement. The group is
 // remembered on the ticket so a later search does not surface it again;
 // the memories themselves are untouched.
-async function handleDismissConflict(id, body) {
-  const ticket = await ticketStore().getTicket(id);
-  if (!ticket) throw httpError(404, 'NOT_FOUND', 'No ticket with id ' + id + ' exists.', 'Go back to the queue and pick a ticket from the list.');
+async function handleDismissConflict(id, body, context, req) {
+  const ticket = await getAccessibleTicket(id, context, req, true);
   if (ticket.status === 'resolved') throw httpError(400, 'ALREADY_RESOLVED', 'This ticket is already resolved.', 'Open a new ticket for a new issue.');
   if (!body || typeof body.conflictId !== 'string' || !body.conflictId) {
     throw httpError(400, 'MISSING_FIELD', 'Pick a conflict to dismiss.', 'Run the memory search first, then dismiss the group in the conflict panel.');
@@ -671,48 +800,49 @@ async function handleDismissConflict(id, body) {
   ticket.closedConflicts = [...(ticket.closedConflicts || []), group.id];
   ticket.conflicts = (ticket.conflicts || []).filter((g) => g.id !== group.id);
   await ticketStore().saveTicket(ticket);
-  return { ticket, conflicts: ticket.conflicts };
+  return { ticket: publicTicket(ticket), conflicts: ticket.conflicts };
 }
 
-async function handleDraft(id, body) {
-  const ticket = await ticketStore().getTicket(id);
-  if (!ticket) throw httpError(404, 'NOT_FOUND', 'No ticket with id ' + id + ' exists.', 'Go back to the queue and pick a ticket from the list.');
+async function handleDraft(id, body, context, req) {
+  const ticket = await getAccessibleTicket(id, context, req, true);
   if (ticket.status === 'resolved') throw httpError(400, 'ALREADY_RESOLVED', 'This ticket is already resolved.', 'Open a new ticket for a new issue.');
   requireFields(body, ['text']);
   checkLength(body.text, 'draft');
   ticket.draftReply = body.text;
   traceStep(ticket, 'draft-edited', 'The agent edited the draft reply.');
   await ticketStore().saveTicket(ticket);
-  return { ticket };
+  return { ticket: publicTicket(ticket) };
 }
 
-async function handleSendReply(id) {
-  const ticket = await ticketStore().getTicket(id);
-  if (!ticket) throw httpError(404, 'NOT_FOUND', 'No ticket with id ' + id + ' exists.', 'Go back to the queue and pick a ticket from the list.');
+async function handleSendReply(id, context, req) {
+  const ticket = await getAccessibleTicket(id, context, req, true);
   if (ticket.status === 'resolved') throw httpError(400, 'ALREADY_RESOLVED', 'This ticket is already resolved.', 'Open a new ticket for a new issue.');
   if (!ticket.draftReply || !ticket.draftReply.trim()) {
     throw httpError(400, 'NO_DRAFT', 'There is no draft reply to send yet.', 'Apply a past fix or write a reply first.');
   }
-  const conversationId = await ensureConversation(ticket);
-  const reasoning = ticket.appliedMemoryId
-    ? 'Applied the stored fix from memory ' + ticket.appliedMemoryId + ' and adapted it to this ticket.'
-    : 'Solved fresh: no stored fix matched this ticket.';
-  await meko.addMessage(conversationId, {
-    input: ticket.title + '. ' + ticket.description,
-    output: ticket.draftReply,
-    reasoning,
-    metadata: { ticketId: ticket.id, agentId: resolveAgentId(ticket.agentId), fromMemory: Boolean(ticket.appliedMemoryId) },
-  });
   ticket.replySent = true;
   ticket.replySentAt = nowIso();
-  traceStep(ticket, 'reply-sent', 'Reply sent to ' + ticket.customer + ' and logged to the Meko conversation.', conversationId);
+  if (ticketScope(ticket) === 'sandbox') {
+    traceStep(ticket, 'reply-sent', 'Reply sent to ' + ticket.customer + ' inside your sandbox session. It is kept on this ticket and in its decision packet, not written to hosted evidence.');
+  } else {
+    const conversationId = await ensureConversation(ticket);
+    const reasoning = ticket.appliedMemoryId
+      ? 'Applied the stored fix from memory ' + ticket.appliedMemoryId + ' and adapted it to this ticket.'
+      : 'Solved fresh: no stored fix matched this ticket.';
+    await meko.addMessage(conversationId, {
+      input: ticket.title + '. ' + ticket.description,
+      output: ticket.draftReply,
+      reasoning,
+      metadata: { ticketId: ticket.id, agentId: resolveAgentId(ticket.agentId), fromMemory: Boolean(ticket.appliedMemoryId) },
+    });
+    traceStep(ticket, 'reply-sent', 'Reply sent to ' + ticket.customer + ' and logged to the Meko conversation.', conversationId);
+  }
   await ticketStore().saveTicket(ticket);
-  return { ticket };
+  return { ticket: publicTicket(ticket) };
 }
 
-async function handleResolve(id, body) {
-  const ticket = await ticketStore().getTicket(id);
-  if (!ticket) throw httpError(404, 'NOT_FOUND', 'No ticket with id ' + id + ' exists.', 'Go back to the queue and pick a ticket from the list.');
+async function handleResolve(id, body, context, req) {
+  const ticket = await getAccessibleTicket(id, context, req, true);
   if (ticket.status === 'resolved') throw httpError(400, 'ALREADY_RESOLVED', 'This ticket is already resolved.', 'Open a new ticket for a new issue.');
   requireFields(body, ['fix']);
   checkLength(body.fix, 'fix');
@@ -726,52 +856,15 @@ async function handleResolve(id, body) {
   const diagnosis = optionalString(body, 'diagnosis', '');
   const verification = optionalString(body, 'verification', '');
   const fix = body.fix.trim();
-  const memoryText = [
-    'RESOLVED: ' + ticket.title,
-    'Customer: ' + ticket.customer + ' | Channel: ' + ticket.channel,
-    'Symptoms: ' + ticket.description,
-    'Diagnosis: ' + (diagnosis || (ticket.appliedMemoryId ? 'See the applied memory trace.' : 'Diagnosed during this ticket.')),
-    'Fix applied: ' + fix,
-    'Verification: ' + (verification || 'Fix applied and reply sent to the customer.'),
-    'Outcome: ' + outcome,
-  ].join('\n');
   const fromMemory = Boolean(ticket.appliedMemoryId);
   const agent = getAgent(resolveAgentId(ticket.agentId));
-  // The issue fingerprint is stored with the resolution so a later
-  // search can tell "same issue, different fix" without re-reading
-  // text. Seeds and pre-conflict memories carry no fingerprint and can
-  // never be part of a conflict group.
-  const tokens = issueTokens(ticket.title, ticket.description);
-  const { id: memoryId } = await meko.addMemory({
-    text: memoryText,
-    conversationId,
-    metadata: {
-      kind: 'resolution',
-      ticketId: ticket.id,
-      customer: ticket.customer,
-      channel: ticket.channel,
-      agentId: agent.id,
-      agentName: agent.name,
-      fromMemory,
-      appliedMemoryId: ticket.appliedMemoryId || null,
-      appliedMemoryScore: typeof ticket.appliedMemoryScore === 'number' ? ticket.appliedMemoryScore : null,
-      appliedMemoryRankScore: typeof ticket.appliedMemoryRankScore === 'number' ? ticket.appliedMemoryRankScore : null,
-      appliedMemorySource: ticket.appliedMemorySource || null,
-      appliedMemoryLearning: ticket.appliedMemoryLearning || null,
-      appliedMemoryStoredBy: ticket.appliedMemoryStoredBy || null,
-      issueTokens: tokens,
-      issueFingerprint: issueFingerprint(tokens),
-      demo: false,
-    },
-  });
-  if (!memoryId) {
-    throw new MekoError('MEKO_ERROR', 'Meko stored the resolution but returned no memory id.', 'Check the memory list; the resolution may already be stored.');
-  }
   const minutesSaved = fromMemory ? minutesSavedForTicket(handleMinutes, BASELINE_HANDLE_MINUTES) : 0;
-  ticket.status = 'resolved';
-  ticket.resolution = {
+  const scope = ticketScope(ticket);
+  const resolution = {
     outcome, diagnosis, fix, verification,
-    memoryId,
+    memoryId: null,
+    artifactHash: null,
+    artifactFilename: null,
     agentId: agent.id,
     agentName: agent.name,
     handleMinutes,
@@ -782,6 +875,60 @@ async function handleResolve(id, body) {
     appliedMemoryRankScore: typeof ticket.appliedMemoryRankScore === 'number' ? ticket.appliedMemoryRankScore : null,
     appliedMemorySource: ticket.appliedMemorySource || null,
   };
+  // Packet first: artifact_put is content-addressed and idempotent, so
+  // a retry after a later failure stores the same file, never a copy.
+  // The packet trace is the trace at resolve time; the stored steps
+  // below are added to the ticket after the packet is safe in Meko.
+  const resolutionTokens = issueTokens(ticket.title, ticket.description);
+  resolution.issueTokens = resolutionTokens;
+  resolution.issueFingerprint = issueFingerprint(resolutionTokens);
+  const packet = await storeDecisionPacket(ticket, resolution, scope, conversationId);
+  resolution.artifactHash = packet.contentHash;
+  resolution.artifactFilename = packet.filename;
+  let memoryId = null;
+  if (scope === 'hosted') {
+    const memoryText = [
+      'RESOLVED: ' + ticket.title,
+      'Customer: ' + ticket.customer + ' | Channel: ' + ticket.channel,
+      'Symptoms: ' + ticket.description,
+      'Diagnosis: ' + (diagnosis || (ticket.appliedMemoryId ? 'See the applied memory trace.' : 'Diagnosed during this ticket.')),
+      'Fix applied: ' + fix,
+      'Verification: ' + (verification || 'Fix applied and reply sent to the customer.'),
+      'Outcome: ' + outcome,
+    ].join('\n');
+    const tokens = issueTokens(ticket.title, ticket.description);
+    const added = await meko.addMemory({
+      text: memoryText,
+      conversationId,
+      metadata: {
+        kind: 'resolution',
+        ticketId: ticket.id,
+        customer: ticket.customer,
+        channel: ticket.channel,
+        agentId: agent.id,
+        agentName: agent.name,
+        fromMemory,
+        appliedMemoryId: ticket.appliedMemoryId || null,
+        appliedMemoryScore: resolution.appliedMemoryScore,
+        appliedMemoryRankScore: resolution.appliedMemoryRankScore,
+        appliedMemorySource: resolution.appliedMemorySource,
+        appliedMemoryLearning: ticket.appliedMemoryLearning || null,
+        appliedMemoryStoredBy: ticket.appliedMemoryStoredBy || null,
+        artifactHash: packet.contentHash,
+        artifactFilename: packet.filename,
+        issueTokens: tokens,
+        issueFingerprint: issueFingerprint(tokens),
+        demo: false,
+      },
+    });
+    memoryId = added.id;
+    if (!memoryId) {
+      throw new MekoError('MEKO_ERROR', 'Meko stored the resolution but returned no memory id.', 'Check the memory list; the resolution may already be stored.');
+    }
+    resolution.memoryId = memoryId;
+  }
+  ticket.status = 'resolved';
+  ticket.resolution = resolution;
   await ticketStore().appendSession({
     ticketId: ticket.id,
     title: ticket.title,
@@ -790,15 +937,134 @@ async function handleResolve(id, body) {
     handleMinutes,
     fromMemory,
     memoryId,
+    artifactHash: packet.contentHash,
+    scope,
+    sandboxOwnerHash: scope === 'sandbox' ? ticket.sandboxOwnerHash : null,
     appliedMemoryId: ticket.appliedMemoryId || null,
-    appliedMemoryScore: typeof ticket.appliedMemoryScore === 'number' ? ticket.appliedMemoryScore : null,
-    appliedMemoryRankScore: typeof ticket.appliedMemoryRankScore === 'number' ? ticket.appliedMemoryRankScore : null,
-    appliedMemorySource: ticket.appliedMemorySource || null,
+    appliedMemoryScore: resolution.appliedMemoryScore,
+    appliedMemoryRankScore: resolution.appliedMemoryRankScore,
+    appliedMemorySource: resolution.appliedMemorySource,
   });
-  traceStep(ticket, 'resolution-stored', 'Resolution stored in Meko as a new memory by ' + agent.name + (fromMemory ? ' (solved from memory; ' + minutesSaved + ' min saved).' : ' (solved fresh).'), memoryId);
+  if (scope === 'sandbox') {
+    traceStep(ticket, 'resolution-stored', 'Resolution stored in your sandbox session by ' + agent.name + (fromMemory ? ' (solved from memory; ' + minutesSaved + ' min saved in sandbox).' : ' (solved fresh).') + ' Hosted evidence and shared memory were not changed.', packet.contentHash);
+  } else {
+    traceStep(ticket, 'resolution-stored', 'Resolution stored in Meko as a new memory by ' + agent.name + (fromMemory ? ' (solved from memory; ' + minutesSaved + ' min saved).' : ' (solved fresh).'), memoryId);
+  }
+  traceStep(ticket, 'decision-packet-stored', 'Decision packet stored as a Meko artifact. Open it to read the whole ticket, matches considered, draft, trace, and verification back as one file.', packet.contentHash);
   await ticketStore().saveTicket(ticket);
+  if (scope === 'hosted') invalidateMemoriesCache();
+  const sessions = scopedSessions(await ticketStore().readSessions(), scope, context);
+  return { ticket: publicTicket(ticket), metrics: computeMetrics(sessions) };
+}
+
+// Operator-only bridge from a verified sandbox resolution to hosted
+// evidence. This is how a genuine tester result enters shared memory
+// and hosted metrics without letting every visitor write there.
+async function handlePromoteEvidence(id, req) {
+  requireOperator(req, 'Promoting sandbox evidence');
+  const ticket = await ticketStore().getTicket(id);
+  if (!ticket) throw httpError(404, 'NOT_FOUND', 'No ticket with id ' + id + ' exists.', 'Go back to the queue and pick a ticket from the list.');
+  if (ticketScope(ticket) === 'hosted') return { ticket: publicTicket(ticket), alreadyHosted: true };
+  if (ticket.status !== 'resolved' || !ticket.resolution || !ticket.resolution.fix) {
+    throw httpError(400, 'NOT_RESOLVED', 'Only a resolved sandbox ticket can become hosted evidence.', 'Resolve the sandbox ticket first, then promote it.');
+  }
+  const conversationId = await housekeepingConversation();
+  const resolution = { ...ticket.resolution };
+  const packet = await storeDecisionPacket(ticket, resolution, 'hosted', conversationId, resolution.artifactHash || null);
+  const memoryText = [
+    'RESOLVED: ' + ticket.title,
+    'Customer: ' + ticket.customer + ' | Channel: ' + ticket.channel,
+    'Symptoms: ' + ticket.description,
+    'Diagnosis: ' + (resolution.diagnosis || 'Diagnosed during this ticket.'),
+    'Fix applied: ' + resolution.fix,
+    'Verification: ' + (resolution.verification || 'Fix applied and reply sent to the customer.'),
+    'Outcome: ' + (resolution.outcome || 'Resolved.'),
+  ].join('\n');
+  const tokens = issueTokens(ticket.title, ticket.description);
+  const { id: memoryId } = await meko.addMemory({
+    text: memoryText,
+    conversationId,
+    metadata: {
+      kind: 'resolution',
+      ticketId: ticket.id,
+      customer: ticket.customer,
+      channel: ticket.channel,
+      agentId: resolution.agentId,
+      agentName: resolution.agentName,
+      fromMemory: Boolean(resolution.fromMemory),
+      appliedMemoryId: ticket.appliedMemoryId || null,
+      appliedMemoryScore: resolution.appliedMemoryScore,
+      appliedMemoryRankScore: resolution.appliedMemoryRankScore,
+      appliedMemorySource: resolution.appliedMemorySource,
+      artifactHash: packet.contentHash,
+      artifactFilename: packet.filename,
+      sandboxPacketHash: resolution.artifactHash || null,
+      issueTokens: tokens,
+      issueFingerprint: issueFingerprint(tokens),
+      demo: false,
+    },
+  });
+  if (!memoryId) throw new MekoError('MEKO_ERROR', 'Meko stored the evidence memory but returned no memory id.', 'Check the memory list before retrying.');
+  ticket.scope = 'hosted';
+  ticket.sandboxOwnerHash = null;
+  ticket.resolution = { ...resolution, memoryId, artifactHash: packet.contentHash, artifactFilename: packet.filename, sandboxArtifactHash: resolution.artifactHash || null };
+  traceStep(ticket, 'evidence-promoted', 'Verified sandbox resolution promoted to hosted evidence by the operator. Shared memory and hosted metrics now include it.', memoryId);
+  traceStep(ticket, 'decision-packet-stored', 'Hosted decision packet stored as a Meko artifact, linked to the sandbox packet it came from.', packet.contentHash);
+  await ticketStore().saveTicket(ticket);
+  await ticketStore().appendSession({
+    ticketId: ticket.id,
+    title: ticket.title,
+    agentId: resolution.agentId,
+    resolvedAt: resolution.resolvedAt,
+    handleMinutes: resolution.handleMinutes,
+    fromMemory: Boolean(resolution.fromMemory),
+    memoryId,
+    artifactHash: packet.contentHash,
+    scope: 'hosted',
+    sandboxOwnerHash: null,
+    appliedMemoryId: ticket.appliedMemoryId || null,
+    appliedMemoryScore: resolution.appliedMemoryScore,
+    appliedMemoryRankScore: resolution.appliedMemoryRankScore,
+    appliedMemorySource: resolution.appliedMemorySource,
+  });
   invalidateMemoriesCache();
-  return { ticket, metrics: computeMetrics(await ticketStore().readSessions()) };
+  return { ticket: publicTicket(ticket), alreadyHosted: false };
+}
+
+async function handleGetArtifact(hash, context, req) {
+  if (!/^[a-f0-9]{64}$/.test(hash || '')) {
+    throw httpError(400, 'BAD_ARTIFACT_HASH', 'That decision packet hash is not valid.', 'Open the packet from a ticket, match, or memory card.');
+  }
+  const conversationId = await housekeepingConversation();
+  let artifact;
+  try {
+    artifact = await meko.getArtifact(hash, conversationId);
+  } catch (err) {
+    if (err && /ARTIFACT_NOT_FOUND|not found/i.test(String(err.message || ''))) {
+      throw httpError(404, 'PACKET_NOT_FOUND', 'That decision packet could not be read from Meko.', 'Open the packet from a ticket, match, or memory card.');
+    }
+    throw err;
+  }
+  const packet = parseDecisionPacket(artifact.content);
+  if (!packet) {
+    throw httpError(404, 'PACKET_NOT_FOUND', 'That artifact is not a decision packet this desk can show.', 'Open the packet from a ticket, match, or memory card.');
+  }
+  if (packet.scope === 'sandbox' && !isOperator(req)) {
+    const owner = await ticketStore().getTicket(packet.ticket.id);
+    if (!owner || !ownsSandboxTicket(owner, context)) {
+      throw httpError(404, 'PACKET_NOT_FOUND', 'That decision packet is not in your sandbox session.', 'Open the packet from your own sandbox ticket.');
+    }
+  }
+  return {
+    artifact: {
+      contentHash: artifact.contentHash,
+      filename: artifact.filename,
+      contentType: artifact.contentType,
+      sizeBytes: artifact.sizeBytes,
+      storedIn: artifact.storedIn,
+    },
+    packet,
+  };
 }
 
 async function handlePromote(id, req) {
@@ -815,12 +1081,15 @@ async function handlePromote(id, req) {
   traceStep(ticket, 'memory-promoted', 'Memory promoted to the datapack knowledge base for the whole team.', ticket.resolution.memoryId);
   await ticketStore().saveTicket(ticket);
   invalidateMemoriesCache();
-  return { ticket };
+  return { ticket: publicTicket(ticket) };
 }
 
-async function handleGetConversation(id) {
-  const ticket = await ticketStore().getTicket(id);
-  if (!ticket) throw httpError(404, 'NOT_FOUND', 'No ticket with id ' + id + ' exists.', 'Go back to the queue and pick a ticket from the list.');
+async function handleGetConversation(id, context, req) {
+  const ticket = await getAccessibleTicket(id, context, req, false);
+  if (ticketScope(ticket) === 'sandbox') {
+    const messages = ticket.replySent ? [{ input: ticket.title + '. ' + ticket.description, output: ticket.draftReply || '', reasoning: ticket.appliedMemoryId ? 'Applied the stored fix from memory ' + ticket.appliedMemoryId + ' inside the sandbox session.' : 'Solved fresh inside the sandbox session.' }] : [];
+    return { ticketId: id, conversation: null, messages, scope: 'sandbox' };
+  }
   if (!ticket.conversationId) return { ticketId: id, conversation: null, messages: [] };
   const conv = await meko.getConversation(ticket.conversationId, true);
   return { ticketId: id, conversation: conv, messages: conv?.messages || conv?.turns || [] };
@@ -918,13 +1187,18 @@ async function handleUpdateMemory(req, id, body) {
   return { memory: memory ? { ...memory, trace: parseMemoryText(memory.text) } : null };
 }
 
-async function handleMetrics() {
-  const sessions = await ticketStore().readSessions();
+async function handleMetrics(scope, context) {
+  const wantedScope = scope === 'sandbox' ? 'sandbox' : 'hosted';
+  if (wantedScope === 'sandbox' && !context) {
+    throw httpError(400, 'SANDBOX_SESSION_REQUIRED', 'A sandbox session is required for sandbox metrics.', 'Reload the demo so your browser can start a sandbox session.');
+  }
+  const allSessions = await ticketStore().readSessions();
+  const allTickets = await ticketStore().listTickets();
+  const sessions = scopedSessions(allSessions, wantedScope, context);
+  const tickets = scopedTickets(allTickets, wantedScope, context);
   const metrics = computeMetrics(sessions);
-  const learning = summarizeLearning(buildLearningSignals({
-    tickets: await ticketStore().listTickets(),
-    sessions,
-  }));
+  const learning = summarizeLearning(buildLearningSignals({ tickets, sessions }));
+  const artifactPackets = tickets.filter((ticket) => ticket.resolution && ticket.resolution.artifactHash).length;
   let mekoCounts = null;
   let mekoError = null;
   if (MEKO_CONFIGURED) {
@@ -944,10 +1218,11 @@ async function handleMetrics() {
         : { code: 'MEKO_ERROR', message: String(err.message || err), recovery: 'Check your connection and your Meko key, then try again.' };
     }
   }
-  return { ...metrics, learning, memories: mekoCounts, mekoError };
+  return { ...metrics, scope: wantedScope, artifactPackets, learning, memories: wantedScope === 'hosted' ? mekoCounts : null, mekoError: wantedScope === 'hosted' ? mekoError : null };
 }
 
-async function handleSeedDemo() {
+async function handleSeedDemo(req) {
+  requireOperator(req, 'Loading demo data into shared memory');
   const conversationId = await housekeepingConversation();
   const [regular, promoted] = await Promise.all([
     meko.getAllMemoriesEnriched({ page: 1, pageSize: 100, promoted: false, conversationId }),
@@ -1016,6 +1291,7 @@ async function handleRequest(req, res) {
 
     if (parts[0] !== 'api') { serveStatic(req, res); return; }
 
+    const context = sandboxContext(req, getHeader);
     const limited = checkRateLimit(req);
     if (limited) {
       return sendJson(res, 429, { error: { code: 'RATE_LIMITED', message: 'Too many requests. Wait ' + limited.retryAfter + ' seconds and try again.', recovery: 'Slow down a little, then retry.' } }, { 'Retry-After': String(limited.retryAfter) });
@@ -1023,23 +1299,25 @@ async function handleRequest(req, res) {
 
     if (req.method === 'GET' && url.pathname === '/api/health') return sendJson(res, 200, await handleHealth());
     if (req.method === 'GET' && url.pathname === '/api/agents') return sendJson(res, 200, await handleListAgents());
-    if (req.method === 'GET' && url.pathname === '/api/tickets') return sendJson(res, 200, await handleListTickets(url.searchParams.get('agent')));
-    if (req.method === 'POST' && url.pathname === '/api/tickets') return sendJson(res, 201, await handleCreateTicket(await readBody(req)));
-    if (req.method === 'GET' && parts[1] === 'tickets' && parts[2] && parts.length === 3) return sendJson(res, 200, await handleGetTicket(parts[2]));
-    if (req.method === 'POST' && parts[1] === 'tickets' && parts[3] === 'search') return sendJson(res, 200, await handleSearchTicket(parts[2]));
-    if (req.method === 'POST' && parts[1] === 'tickets' && parts[3] === 'apply') return sendJson(res, 200, await handleApply(parts[2], await readBody(req)));
-    if (req.method === 'POST' && parts[1] === 'tickets' && parts[3] === 'resolve-conflict') return sendJson(res, 200, await handleResolveConflict(parts[2], await readBody(req)));
-    if (req.method === 'POST' && parts[1] === 'tickets' && parts[3] === 'dismiss-conflict') return sendJson(res, 200, await handleDismissConflict(parts[2], await readBody(req)));
-    if (req.method === 'POST' && parts[1] === 'tickets' && parts[3] === 'draft') return sendJson(res, 200, await handleDraft(parts[2], await readBody(req)));
-    if (req.method === 'POST' && parts[1] === 'tickets' && parts[3] === 'send-reply') return sendJson(res, 200, await withTicketAction(parts[2], 'send-reply', () => handleSendReply(parts[2])));
-    if (req.method === 'POST' && parts[1] === 'tickets' && parts[3] === 'resolve') { const body = await readBody(req); return sendJson(res, 200, await withTicketAction(parts[2], 'resolve', () => handleResolve(parts[2], body))); }
+    if (req.method === 'GET' && url.pathname === '/api/tickets') return sendJson(res, 200, await handleListTickets(url.searchParams.get('agent'), url.searchParams.get('scope'), context));
+    if (req.method === 'POST' && url.pathname === '/api/tickets') return sendJson(res, 201, await handleCreateTicket(await readBody(req), context, req));
+    if (req.method === 'GET' && parts[1] === 'tickets' && parts[2] && parts.length === 3) return sendJson(res, 200, await handleGetTicket(parts[2], context, req));
+    if (req.method === 'POST' && parts[1] === 'tickets' && parts[3] === 'search') return sendJson(res, 200, await handleSearchTicket(parts[2], context, req));
+    if (req.method === 'POST' && parts[1] === 'tickets' && parts[3] === 'apply') return sendJson(res, 200, await handleApply(parts[2], await readBody(req), context, req));
+    if (req.method === 'POST' && parts[1] === 'tickets' && parts[3] === 'resolve-conflict') return sendJson(res, 200, await handleResolveConflict(parts[2], await readBody(req), context, req));
+    if (req.method === 'POST' && parts[1] === 'tickets' && parts[3] === 'dismiss-conflict') return sendJson(res, 200, await handleDismissConflict(parts[2], await readBody(req), context, req));
+    if (req.method === 'POST' && parts[1] === 'tickets' && parts[3] === 'draft') return sendJson(res, 200, await handleDraft(parts[2], await readBody(req), context, req));
+    if (req.method === 'POST' && parts[1] === 'tickets' && parts[3] === 'send-reply') return sendJson(res, 200, await withTicketAction(parts[2], 'send-reply', () => handleSendReply(parts[2], context, req)));
+    if (req.method === 'POST' && parts[1] === 'tickets' && parts[3] === 'resolve') { const body = await readBody(req); return sendJson(res, 200, await withTicketAction(parts[2], 'resolve', () => handleResolve(parts[2], body, context, req))); }
     if (req.method === 'POST' && parts[1] === 'tickets' && parts[3] === 'promote') return sendJson(res, 200, await handlePromote(parts[2], req));
-    if (req.method === 'GET' && parts[1] === 'tickets' && parts[3] === 'conversation') return sendJson(res, 200, await handleGetConversation(parts[2]));
+    if (req.method === 'POST' && parts[1] === 'tickets' && parts[3] === 'promote-evidence') return sendJson(res, 200, await handlePromoteEvidence(parts[2], req));
+    if (req.method === 'GET' && parts[1] === 'artifacts' && parts[2]) return sendJson(res, 200, await handleGetArtifact(parts[2], context, req));
+    if (req.method === 'GET' && parts[1] === 'tickets' && parts[3] === 'conversation') return sendJson(res, 200, await handleGetConversation(parts[2], context, req));
     if (req.method === 'GET' && url.pathname === '/api/conversations') return sendJson(res, 200, await handleListConversations(req));
     if (req.method === 'GET' && url.pathname === '/api/memories') return sendJson(res, 200, await handleListMemories(url.searchParams.get('refresh') === '1'));
     if (req.method === 'PATCH' && parts[1] === 'memories' && parts[2]) return sendJson(res, 200, await handleUpdateMemory(req, parts[2], await readBody(req)));
-    if (req.method === 'GET' && url.pathname === '/api/metrics') return sendJson(res, 200, await handleMetrics());
-    if (req.method === 'POST' && url.pathname === '/api/seed-demo') return sendJson(res, 200, await handleSeedDemo());
+    if (req.method === 'GET' && url.pathname === '/api/metrics') return sendJson(res, 200, await handleMetrics(url.searchParams.get('scope'), context));
+    if (req.method === 'POST' && url.pathname === '/api/seed-demo') return sendJson(res, 200, await handleSeedDemo(req));
 
     return sendJson(res, 404, { error: { code: 'NOT_FOUND', message: 'No route for ' + req.method + ' ' + url.pathname + '.', recovery: 'Check the address and try again.' } });
   } catch (err) {

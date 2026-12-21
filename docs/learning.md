@@ -36,4 +36,5 @@ Promote stays operator-only. It is permanent, so the public demo has no Promote 
 
 - The loop learns from recorded desk outcomes only. It does not know whether the customer stayed satisfied after the reply.
 - Knowledge read-back uses text overlap, not Meko hybrid relevance, because promoted memories are absent from `memory_search`.
-- Artifacts and direct Postgres access remain unused.
+
+Decision packet artifacts store the whole resolution evidence file in Meko and can be read back from the ticket, match, or memory card. Sandbox resolutions keep their packet and session-local reuse signals inside the visitor session. Only an operator-promoted hosted resolution enters shared memory, hosted learning, and hosted metrics. Direct Postgres remains unused.

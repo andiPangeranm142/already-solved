@@ -15,6 +15,7 @@
 'use strict';
 
 const test = require('node:test');
+const crypto = require('node:crypto');
 const assert = require('node:assert/strict');
 const http = require('node:http');
 const fs = require('node:fs');
@@ -34,6 +35,7 @@ function sseResult(id, textObj) {
 
 function createMockMeko() {
   const memories = new Map();
+  const artifacts = new Map();
   const conversations = new Map();
   let convSeq = 0;
   let memSeq = 0;
@@ -120,6 +122,18 @@ function createMockMeko() {
         if (m) m.text = args.text;
         return send({ status: 'updated', memory_id: args.memory_id });
       }
+      if (name === 'artifact_put') {
+        const bytes = Buffer.from(args.content_base64 || '', 'base64');
+        const hash = crypto.createHash('sha256').update(bytes).digest('hex');
+        artifacts.set(hash, { artifact_id: 'artifact-' + hash.slice(0, 12), content_hash: hash, filename: args.filename, content_type: args.content_type, size_bytes: bytes.length, stored_in: 'db', content_base64: args.content_base64 });
+        const stored = artifacts.get(hash);
+        return send({ artifact_id: stored.artifact_id, content_hash: hash, filename: stored.filename, content_type: stored.content_type, size_bytes: stored.size_bytes, stored_in: 'db' });
+      }
+      if (name === 'artifact_get') {
+        const stored = artifacts.get(args.content_hash);
+        if (!stored) return send({ error: 'ARTIFACT_NOT_FOUND' });
+        return send(stored);
+      }
       if (name === 'memory_promote') {
         for (const id of args.memory_ids || []) {
           const m = memories.get(id);
@@ -144,7 +158,7 @@ function createMockMeko() {
 // --- HTTP helper ------------------------------------------------------------
 
 async function api(base, path, options) {
-  const res = await fetch(base + path, { headers: { 'Content-Type': 'application/json' }, ...options });
+  const res = await fetch(base + path, { ...options, headers: { 'Content-Type': 'application/json', 'x-sandbox-session': 'test-sandbox-session-0001', ...((options && options.headers) || {}) } });
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error('HTTP ' + res.status + ' ' + path + ': ' + JSON.stringify(body.error || body).slice(0, 300));
   return body;
@@ -195,7 +209,8 @@ test('happy path against mock Meko: intake to stored resolution', async (t) => {
   });
   const ticket = created.ticket;
   assert.equal(ticket.status, 'open');
-  assert.ok(ticket.conversationId, 'ticket has a Meko conversation');
+  assert.equal(ticket.scope, 'sandbox');
+  assert.equal(ticket.conversationId, null, 'sandbox ticket does not create a hosted conversation');
 
   // Validation: missing title is rejected.
   await assert.rejects(
@@ -239,17 +254,29 @@ test('happy path against mock Meko: intake to stored resolution', async (t) => {
     }),
   });
   assert.equal(resolved.ticket.status, 'resolved');
-  assert.ok(resolved.ticket.resolution.memoryId, 'resolution memory id returned');
+  assert.equal(resolved.ticket.resolution.memoryId, null, 'sandbox resolution stays out of shared memory');
+  assert.match(resolved.ticket.resolution.artifactHash, /^[a-f0-9]{64}$/, 'decision packet artifact stored');
   assert.equal(resolved.ticket.resolution.fromMemory, true);
-  const metrics1 = await api(base, '/api/metrics');
+  const hostedMetrics = await api(base, '/api/metrics?scope=hosted');
+  assert.equal(hostedMetrics.totalResolved, 0, 'sandbox resolve does not move hosted metrics');
+  const metrics1 = await api(base, '/api/metrics?scope=sandbox');
   assert.equal(metrics1.totalResolved, 1);
   assert.equal(metrics1.memoryResolved, 1);
   assert.equal(metrics1.reuseRate, 1);
+  assert.equal(metrics1.artifactPackets, 1);
   assert.ok(metrics1.minutesSaved >= 0);
+  const packet = await api(base, '/api/artifacts/' + resolved.ticket.resolution.artifactHash);
+  assert.equal(packet.packet.kind, 'already-solved-decision-packet');
+  assert.equal(packet.packet.ticket.id, ticket.id);
+  assert.match(packet.packet.resolution.fix, /SameSite/);
 
-  // The new memory is listed and searchable.
-  const memories = await api(base, '/api/memories');
-  assert.ok(memories.memories.some((m) => m.id === resolved.ticket.resolution.memoryId));
+  // Operator promotion is the bridge into hosted evidence and memory.
+  const evidence = await api(base, '/api/tickets/' + ticket.id + '/promote-evidence', { method: 'POST', body: '{}', headers: { 'x-operator-token': 'test-operator-token' } });
+  assert.equal(evidence.ticket.scope, 'hosted');
+  assert.ok(evidence.ticket.resolution.memoryId, 'hosted evidence memory id returned');
+  resolved.ticket = evidence.ticket;
+  const memories = await api(base, '/api/memories?refresh=1');
+  assert.ok(memories.memories.some((m) => m.id === resolved.ticket.resolution.memoryId && m.metadata.artifactHash === resolved.ticket.resolution.artifactHash));
 
   // Should: promote moves it to shared knowledge. Promote is
   // operator-only, so the call carries the operator token header.
@@ -260,7 +287,7 @@ test('happy path against mock Meko: intake to stored resolution', async (t) => {
 
   // Should: edit the stored memory, correction is readable back.
   const correctedText = 'RESOLVED: Checkout button does nothing on Safari\nCustomer: Test Customer | Channel: chat\nSymptoms: Checkout button unresponsive on Safari.\nDiagnosis: Corrected diagnosis.\nFix applied: Set SameSite=None; Secure on the session cookie.\nVerification: Checked on Safari 17.\nOutcome: Resolved.';
-  const updated = await api(base, '/api/memories/' + resolved.ticket.resolution.memoryId, { method: 'PATCH', headers: { 'Content-Type': 'application/json', 'x-operator-token': 'test-operator-token' }, body: JSON.stringify({ text: correctedText }) });
+  const updated = await api(base, '/api/memories/' + resolved.ticket.resolution.memoryId, { method: 'PATCH', headers: { 'Content-Type': 'application/json', 'x-operator-token': process.env.OPERATOR_TOKEN }, body: JSON.stringify({ text: correctedText }) });
   assert.match(updated.memory.text, /Corrected diagnosis/);
   const ticketAfter = await api(base, '/api/tickets/' + ticket.id);
   assert.ok(ticketAfter.ticket.trace.some((s) => s.step === 'memory-corrected'), 'correction is on the trace');
@@ -276,10 +303,12 @@ test('happy path against mock Meko: intake to stored resolution', async (t) => {
     method: 'POST',
     body: JSON.stringify({ fix: 'Cleaned the pickup rollers.', diagnosis: 'Worn rollers.', verification: 'Printed 20 pages without a jam.', outcome: 'Resolved.' }),
   });
-  const metrics2 = await api(base, '/api/metrics');
-  assert.equal(metrics2.totalResolved, 2);
-  assert.equal(metrics2.memoryResolved, 1);
-  assert.equal(metrics2.reuseRate, 0.5);
+  const metrics2 = await api(base, '/api/metrics?scope=sandbox');
+  assert.equal(metrics2.totalResolved, 1, 'promoted ticket left sandbox metrics');
+  assert.equal(metrics2.memoryResolved, 0);
+  const hostedMetrics2 = await api(base, '/api/metrics?scope=hosted');
+  assert.equal(hostedMetrics2.totalResolved, 1);
+  assert.equal(hostedMetrics2.memoryResolved, 1);
 });
 
 // --- Live happy path ----------------------------------------------------------
@@ -288,7 +317,7 @@ test('happy path against mock Meko: intake to stored resolution', async (t) => {
 
 const LIVE_KEY = process.env.MEKO_API_KEY && process.env.MEKO_API_KEY !== 'test-key' ? process.env.MEKO_API_KEY : null;
 
-test('live happy path against real Meko', { skip: !LIVE_KEY }, async (t) => {
+test('live happy path against real Meko', { skip: !LIVE_KEY || !process.env.OPERATOR_TOKEN }, async (t) => {
   const marker = 'HAPPY-PATH-TEST-' + Date.now();
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'already-solved-live-'));
   const port = 34511;
@@ -307,7 +336,7 @@ test('live happy path against real Meko', { skip: !LIVE_KEY }, async (t) => {
   assert.equal(health.meko, 'connected', 'live Meko must be connected');
 
   // Seed the demo data first (idempotent), then work a repeat ticket.
-  const seed = await api(base, '/api/seed-demo', { method: 'POST', body: '{}' });
+  const seed = await api(base, '/api/seed-demo', { method: 'POST', body: '{}', headers: { 'x-operator-token': process.env.OPERATOR_TOKEN } });
   assert.equal(seed.total, 12);
   const metricsBefore = await api(base, '/api/metrics');
 
@@ -352,8 +381,11 @@ test('live happy path against real Meko', { skip: !LIVE_KEY }, async (t) => {
       outcome: 'Resolved from memory in the live test.',
     }),
   });
-  const memoryId = resolved.ticket.resolution.memoryId;
-  assert.ok(memoryId, 'resolution memory stored');
+  assert.equal(resolved.ticket.resolution.memoryId, null, 'sandbox resolve stays out of shared memory');
+  assert.match(resolved.ticket.resolution.artifactHash, /^[a-f0-9]{64}$/, 'decision packet artifact stored');
+  const evidence = await api(base, '/api/tickets/' + ticket.id + '/promote-evidence', { method: 'POST', body: '{}', headers: { 'x-operator-token': process.env.OPERATOR_TOKEN } });
+  const memoryId = evidence.ticket.resolution.memoryId;
+  assert.ok(memoryId, 'hosted evidence memory stored');
   const metricsAfter = await api(base, '/api/metrics');
   assert.equal(metricsAfter.totalResolved, metricsBefore.totalResolved + 1);
   assert.equal(metricsAfter.memoryResolved, metricsBefore.memoryResolved + 1);
@@ -361,7 +393,7 @@ test('live happy path against real Meko', { skip: !LIVE_KEY }, async (t) => {
 
   // Should: correct the stored memory and read the correction back.
   const correctedText = 'RESOLVED: Checkout button does nothing on Safari\nCustomer: Live Test | Channel: chat\nSymptoms: ' + marker + ' Safari checkout dead.\nDiagnosis: Corrected live diagnosis.\nFix applied: Set SameSite=None; Secure on the session cookie.\nVerification: Checked on Safari 17.\nOutcome: Resolved from memory in the live test.';
-  const updated = await api(base, '/api/memories/' + memoryId, { method: 'PATCH', headers: { 'Content-Type': 'application/json', 'x-operator-token': 'test-operator-token' }, body: JSON.stringify({ text: correctedText }) });
+  const updated = await api(base, '/api/memories/' + memoryId, { method: 'PATCH', headers: { 'Content-Type': 'application/json', 'x-operator-token': process.env.OPERATOR_TOKEN }, body: JSON.stringify({ text: correctedText }) });
   assert.match(updated.memory.text, /Corrected live diagnosis/);
   const ticketAfter = await api(base, '/api/tickets/' + ticket.id);
   assert.ok(ticketAfter.ticket.trace.some((s) => s.step === 'memory-corrected'), 'correction is on the trace');

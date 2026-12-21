@@ -70,8 +70,15 @@ function createStore(dataDir) {
       const sessions = await this.readSessions();
       // One session entry per ticket: a retried resolve must not count
       // the same ticket twice in the dashboard metrics.
-      if (entry && entry.ticketId && sessions.some((s) => s.ticketId === entry.ticketId)) return entry;
-      sessions.push(entry);
+      const existingIndex = entry && entry.ticketId ? sessions.findIndex((s) => s.ticketId === entry.ticketId) : -1;
+      if (existingIndex >= 0) {
+        // Same ticket, same scope: a retry. Same ticket promoted from
+        // sandbox to hosted: replace so hosted metrics count it once.
+        if ((sessions[existingIndex].scope || 'hosted') === (entry.scope || 'hosted')) return sessions[existingIndex];
+        sessions[existingIndex] = entry;
+      } else {
+        sessions.push(entry);
+      }
       writeJson(sessionsFile, sessions);
       return entry;
     },

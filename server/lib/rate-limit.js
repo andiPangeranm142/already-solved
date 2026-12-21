@@ -58,6 +58,10 @@ function checkRateLimit(req) {
     const result = hitBucket('refresh:' + ip, EXPENSIVE_LIMIT_PER_MINUTE);
     return result.allowed ? null : { retryAfter: result.retryAfter };
   }
+  if (req.method === 'GET' && url.pathname.startsWith('/api/artifacts/')) {
+    const result = hitBucket('artifact:' + ip, EXPENSIVE_LIMIT_PER_MINUTE);
+    return result.allowed ? null : { retryAfter: result.retryAfter };
+  }
   if (req.method === 'PATCH' && url.pathname.startsWith('/api/memories/')) {
     const result = hitBucket('patch:' + ip, EXPENSIVE_LIMIT_PER_MINUTE);
     return result.allowed ? null : { retryAfter: result.retryAfter };
