@@ -20,8 +20,21 @@
     <div class="topbar-right">
       <span class="memory-count" id="memoryCount" title="Memories in Meko, including Meko's auto-extracted notes">- memories</span>
       <span class="health-dot" id="healthDot" title="Memory status">Checking memory…</span>
+      <button class="menu-btn" id="menuBtn" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="mainMenu"><span></span><span></span><span></span></button>
     </div>
   </div>
+  <div class="hero-band">
+    <p class="hero-kicker">Memory-first support desk</p>
+    <p class="hero-headline">The fix is already<br>in the building.</p>
+    <p class="hero-sub">Every resolved ticket becomes shared memory with its full decision trace, so the next matching ticket closes from recall, not from scratch.</p>
+    <div class="hero-ticker" aria-hidden="true"><span>Recall the fix</span><span>Show the trace</span><span>Flag weak matches</span><span>Store it back</span><span>Recall the fix</span><span>Show the trace</span><span>Flag weak matches</span><span>Store it back</span></div>
+  </div>
+  <nav class="main-menu" id="mainMenu" aria-label="Main menu" hidden>
+    <button class="menu-item" data-menu-view="queue" type="button">Demo<span>Work the ticket queue</span></button>
+    <button class="menu-item" data-menu-view="dashboard" type="button">Dashboard<span>Memory health and proof</span></button>
+    <button class="menu-item" data-menu-view="memories" type="button">Memories<span>Every stored resolution</span></button>
+    <button class="menu-item" data-menu-view="dashboard" type="button">Proof<span>Reuse, minutes saved, learning</span></button>
+  </nav>
   <nav class="tabs" role="tablist" aria-label="Sections">
     <button class="tab is-active" data-view="queue" type="button" role="tab" aria-selected="true" aria-controls="view-queue">Queue</button>
     <button class="tab" data-view="dashboard" type="button" role="tab" aria-selected="false" aria-controls="view-dashboard">Dashboard</button>

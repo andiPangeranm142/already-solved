@@ -998,3 +998,21 @@ loadHealth();
 loadAgents();
 loadTickets();
 loadMetrics();
+
+// --- Main menu (hamburger) -------------------------------------------------
+// Presentation navigation only. Menu items carry data-view, so the shared
+// delegation above performs the same view switch as the tabs.
+const menuBtn = $('menuBtn');
+const mainMenu = $('mainMenu');
+function setMenu(open) {
+  mainMenu.hidden = !open;
+  menuBtn.setAttribute('aria-expanded', String(open));
+  menuBtn.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
+}
+menuBtn.addEventListener('click', () => setMenu(mainMenu.hidden));
+mainMenu.addEventListener('click', (event) => {
+  const item = event.target.closest('.menu-item'); if (item) { switchView(item.dataset.menuView); setMenu(false); }
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && !mainMenu.hidden) { setMenu(false); menuBtn.focus(); }
+});

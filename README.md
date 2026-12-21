@@ -90,7 +90,7 @@ MEKO_API_KEY=$(grep -o 'mko_tkn_[A-Za-z0-9]*' "$KEY_FILE")
 MEKO_API_KEY=$MEKO_API_KEY npm test
 ```
 
-What a judge sees first on the hosted desk: the queue view with a health dot ("Memory connected" when Meko answers), an agent switcher (Raka and Maya, separate queues, one shared memory), and the resolved tester tickets in the Raka and Maya queues. The 12 demo resolutions and the two tester resolutions are already stored, so **Load demo data** is not needed on the hosted desk. It remains available for a fresh local datapack and is idempotent: stored seeds are skipped, never duplicated. The hosted datapack currently shows 14 stored resolutions. Its raw Meko count is 16, including conversation auto-notes and the hidden promoted probe record.
+What a judge sees first on the hosted desk: a deep pine recall board with the headline "The fix is already in the building", a main menu for Demo, Dashboard, Memories, and Proof, the queue view with a health dot ("Memory connected" when Meko answers), an agent switcher (Raka and Maya, separate queues, one shared memory), and the resolved tester tickets in the Raka and Maya queues. The 12 demo resolutions and the two tester resolutions are already stored, so **Load demo data** is not needed on the hosted desk. It remains available for a fresh local datapack and is idempotent: stored seeds are skipped, never duplicated. The hosted datapack currently shows 14 stored resolutions. Its raw Meko count is 16, including conversation auto-notes and the hidden promoted probe record.
 
 Tests:
 
