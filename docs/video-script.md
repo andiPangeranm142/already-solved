@@ -28,8 +28,10 @@ preparation:
 - Playwright mock QA: 64/64 pass, desktop and mobile.
 - Live desk: real Meko search, apply, send, resolve, cross-agent reuse,
   and conflict choice shown in the capture.
-- Tester evidence: one genuine tester, best match 0.66, under one
-  minute, 6.8 minutes saved. Label n=1.
+- Tester evidence: one genuine tester across two sessions, best match
+  0.66 and under one minute in the first, best match 0.35 and solved
+  fresh in the second, 6.8 minutes saved in total. Matches below 0.50
+  relevance are marked weak. Label one tester, not a pilot.
 
 If any number changes before recording, the proof card and narration
 must change with it. Do not carry a number from this file into the

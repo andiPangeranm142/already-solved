@@ -20,9 +20,9 @@
 
 ## Design direction for every slide
 
-- Paper background #FBF7EF, ink text #1C1917, terracotta accent #C2410C, good green #15803D for resolved states only. No dark navy, no card-grid wallpaper, no gradient, no mascot.
+- Recall board identity matching the live desk: deep pine #07332B field, cream index cards #FBF7EF, ink text #1C1917, tangerine stamp accent #C2410C, lime recall signal for resolved states only. No dark navy, no card-grid wallpaper, no gradient, no mascot.
 - Type: Calistoga for headlines and the wordmark, Inter for body and data. Headlines 36px or below on desktop, 28px on mobile. Body 14px to 16px.
-- Layout: paper ledger. One idea per slide, one focal point, plenty of paper space. Left-aligned text, thin line rules #E7DFD3, terracotta only for the accent, the match score, and the "Already solved" stamp.
+- Layout: recall board. One idea per slide, one focal point, cream index cards on the pine field. Left-aligned text, thin line rules #E7DFD3, tangerine only for the accent, the match score, and the "Already solved" stamp.
 - Logo mark: the wordmark in Calistoga plus the two-ticket mark two overlapping ticket shapes where the second is a lighter echo of the first, in terracotta on paper.
 - Numbers use Inter with tabular numerals. Relevance scores, reuse rate, and minutes saved are plain numbers with a plain label, never a chart that hides the number.
 

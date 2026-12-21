@@ -20,9 +20,11 @@ visible memory count, and exact test output from that day. If a number
 changes during the take, use the number visible in the exported frame.
 
 The tester evidence may be stated only as recorded evidence: one genuine
-tester, best match 0.66, resolved in under one minute, 100% reuse at
-that point, and 6.8 minutes saved. Say n=1 plainly. Do not turn it into
-a pilot or team claim.
+tester across two sessions. First session best match 0.66, resolved in
+under one minute, 100% reuse at that point, and 6.8 minutes saved.
+Second session best match 0.35 did not fit, no past fix was applied, and
+the ticket was solved fresh. Matches below 0.50 relevance are marked
+weak. Say one tester plainly. Do not turn it into a pilot or team claim.
 
 ## Beats
 
@@ -41,7 +43,7 @@ a pilot or team claim.
 ## Capture setup
 
 - Check live health, metrics, tickets, memories, and agents before the
-  take. Preserve the tester ticket, tester resolution, and 12 seeds.
+  take. Preserve both tester tickets, both tester resolutions, and 12 seeds.
 - Stage cross-agent and conflict beats with unique marker tickets and
   memories only after a state preflight. Clean only marker memories and
   verify the hosted baseline afterwards.
