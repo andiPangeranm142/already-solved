@@ -1,13 +1,15 @@
 # Demo video storyboard, already-solved
 
 Status: published. The public video at
-https://www.youtube.com/watch?v=fqNibkeuGC4 runs 2 minutes 23 seconds
+https://www.youtube.com/watch?v=WW9zRxW4NEU runs 2 minutes 40 seconds
 and shows the recall board desk, the main menu, the two-agent queue,
-cross-agent reuse, conflict handling, a weak match below the 0.50
-confidence gate, tester evidence across two sessions, and honest
-limits. This storyboard records the beats behind that published cut.
+cross-agent reuse, conflict handling, measured learning, knowledge
+read-back, weak matches below the 0.50 confidence gate with a two-step
+override, tester evidence across three sessions from one tester, the
+per-session sandbox, decision packet artifacts, and honest limits.
+This storyboard records the beats behind that published cut.
 
-Runtime: 2 minutes 23 seconds, under the 5-minute limit. Capture the real
+Runtime: 2 minutes 40 seconds, under the 5-minute limit. Capture the real
 hosted desk at 1920x1080. No static mockups. Product fills the frame.
 Cursor stays visible. One visible action per beat. Hold 1.5 seconds
 after each important click so a phone viewer can read the result.
@@ -21,11 +23,17 @@ visible memory count, and exact test output from that day. If a number
 changes during the take, use the number visible in the exported frame.
 
 The tester evidence may be stated only as recorded evidence: one genuine
-tester across two sessions. First session best match 0.66, resolved in
-under one minute, 100% reuse at that point, and 6.8 minutes saved.
+tester, Maskur Ramadhan, across three sessions. First session best match
+0.66, resolved from memory in under one minute, and 6.8 minutes saved.
 Second session best match 0.35 did not fit, no past fix was applied, and
-the ticket was solved fresh. Matches below 0.50 relevance are marked
-weak. Say one tester plainly. Do not turn it into a pilot or team claim.
+the ticket was solved fresh. Third session best match 0.34 was marked
+weak, the no-strong-match notice was immediately clear, and the ticket
+was solved fresh. The hosted dashboard shows 3 resolved tickets, 1 from
+memory and 2 fresh, 33% reuse, and 6.8 minutes saved. Matches below
+0.50 relevance are marked weak, and applying one takes an explicit
+two-step override recorded on the decision trace. Say one tester
+plainly. Do not turn it into a pilot or team claim. One more unique
+tester is still needed.
 
 ## Beats
 
@@ -38,13 +46,14 @@ weak. Say one tester plainly. Do not turn it into a pilot or team claim.
 | 5. Apply | 1:20-1:45 | Apply fix, draft fills, edit one line, send. | One click applies the proven fix and drafts the reply from the trace. Raka edits one line for this customer, then sends. Memory assists the agent. It does not replace the agent. |
 | 6. Cross-agent | 1:45-2:15 | Switch to Maya. Similar ticket finds Raka fix with Cross-agent reuse and Stored by Raka. Hold the badge in silence for two seconds. | Now the part that matters. Maya gets a similar ticket in her own queue. She finds the fix Raka stored, marked as cross-agent reuse. One agent learned it. Every agent knows it. |
 | 7. Conflict | 2:15-2:45 | Two stored fixes disagree. Choose Use this fix. Trace shows conflict-resolved. | When two stored fixes disagree, the desk says so. It shows both fixes side by side and asks which one stands. The choice is written into the trace. |
-| 8. Dashboard and tester | 2:45-3:10 | Dashboard before and after. Numbers readable. Tester evidence card or hosted ticket shown without private data. | The dashboard counts only real resolves. Reuse rate and minutes saved come from the session log, never from a script. A real tester resolved a genuine checkout ticket from memory in under one minute. |
-| 9. Proof and close | 3:10-3:40 | Clean proof card, then live queue. | The test suite passes, the live loop runs against real Meko, and the desk is open for you to try. Solve it once. Never solve it twice. |
+| 8. Dashboard and tester | 2:45-3:10 | Hosted dashboard. Numbers readable. Tester evidence card shown without private data. | One real tester across three sessions: best matches 0.66, 0.35, and 0.34. The hosted dashboard records 3 resolved, 1 from memory, 2 fresh, 33% reuse, and 6.8 minutes saved. |
+| 9. Sandbox and packet | 3:10-3:25 | My sandbox beside Hosted evidence read-only proof. A decision packet opens and reads back as one file. | Visitors try the full desk in a per-session sandbox, without changing hosted evidence. Every resolution stores a decision packet artifact in Meko, read back as one file. |
+| 10. Proof and close | 3:25-3:40 | Clean proof card with honest limits, then live queue. | The suite passes 93 tests, and browser quality checks pass 80 of 80. One unique tester is still needed. Hosted packets start at 0, artifacts can expire, and direct Postgres stays unused. The desk is live. Solve it once, and never solve it twice. |
 
 ## Capture setup
 
 - Check live health, metrics, tickets, memories, and agents before the
-  take. Preserve both tester tickets, both tester resolutions, and 12 seeds.
+  take. Preserve all three tester tickets, all three tester resolutions, and 12 seeds.
 - Stage cross-agent and conflict beats with unique marker tickets and
   memories only after a state preflight. Clean only marker memories and
   verify the hosted baseline afterwards.
@@ -89,4 +98,4 @@ frame at phone size.
 - After upload, verify the public video with oEmbed and make the
   submission video link match the new public video.
 
-Current state note: the published video was recorded before the third tester session on 22 Dec 2026, so its dashboard shot shows 2 resolved tickets and 50% reuse. The live dashboard now shows 3 resolved tickets, 1 from memory and 2 fresh, 33% reuse, and 6.8 minutes saved. Current proof is npm test 93 pass with 1 skip and Playwright mock QA 80/80. The published video also predates the per-session sandbox and decision packet artifacts, so the final re-render must show My sandbox, Hosted evidence read-only proof, and a packet read back from Meko.
+Published state: the public video shows the final recorded state, 3 resolved tickets, 1 from memory and 2 fresh, 33% reuse, and 6.8 minutes saved, with per-session sandbox and decision packet artifacts. Current proof is npm test 93 pass with 1 skip and Playwright mock QA 80/80. Hosted decision packets start at 0 because the recorded tester resolutions predate packets.
