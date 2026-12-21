@@ -1,56 +1,128 @@
 1
-00:00:00,400 --> 00:00:02,160
+00:00:00,00 --> 00:00:01,98
 This ticket was already solved.
 
 2
-00:00:06,400 --> 00:00:09,800
-This is already-solved. Solve it once. Never solve it twice.
+00:00:02,30 --> 00:00:05,74
+The fix existed, but the next agent could not see it.
 
 3
-00:00:12,400 --> 00:00:18,280
-Support teams solve the same issue twice. Then ten times. Then fifty times. Each time, the agent starts from zero.
+00:00:06,06 --> 00:00:08,82
+Support teams solve the same issue again and again.
 
 4
-00:00:24,400 --> 00:00:35,360
-Here is the queue. A new ticket just arrived. Checkout button does nothing on Safari. It comes from Northwind Retail, by email. These are demo tickets. The team solved this one a month ago.
+00:00:09,14 --> 00:00:14,33
+Already Solved gives the desk one shared memory, powered by Meko.
 
 5
-00:00:36,400 --> 00:00:48,160
-The desk searches Meko shared memory. It finds five matches. The top match is seed-01, the Safari checkout fix, at about 0.75. The next best scores 0.39.
+00:00:14,65 --> 00:00:17,64
+Raka handles billing, checkout, and accounts.
 
 6
-00:00:56,400 --> 00:01:08,880
-Here is the decision trace. Safari blocks third-party cookies by default. That breaks the payment iframe session. The fix sets SameSite None, Secure, on the session cookie, plus a Safari fallback redirect.
+00:00:17,96 --> 00:00:21,59
+Maya handles technical, sync, and integration tickets.
 
 7
-00:01:16,400 --> 00:01:22,600
-I click Apply this fix. The desk drafts the reply from the trace. The draft carries the stored fix, word for word.
+00:00:21,91 --> 00:00:25,04
+Both agents read and write the same Meko datapack.
 
 8
-00:01:28,400 --> 00:01:36,000
-I edit one line for this customer. Then I send it. The agent adapts the fix. The memory does not replace the agent.
+00:00:25,36 --> 00:00:29,26
+Before solving, Raka searches shared memory for past fixes.
 
 9
-00:01:40,400 --> 00:01:48,280
-I read the trace once more. Then I mark it resolved and store it back into Meko, with its full trace. The next agent will find this fix too.
+00:00:29,58 --> 00:00:33,49
+Five stored resolutions come back with relevance scores.
 
 10
-00:01:58,400 --> 00:02:10,200
-The dashboard moves from 0 to 1 resolved. Reuse rate is 100 percent. And 5.3 minutes saved. That 5.3 minutes is the 7-minute baseline minus this fast demo run's 1.7-minute handle time.
+00:00:33,81 --> 00:00:36,57
+Every match carries its full decision trace.
 
 11
-00:02:15,400 --> 00:02:20,700
-Now watch the loop close. I open a second identical ticket. It finds the memory we just stored.
+00:00:36,89 --> 00:00:42,17
+Symptoms, diagnosis, the fix that worked, and verification together.
 
 12
-00:02:22,700 --> 00:02:25,280
-A repeat ticket starts from the fix that worked.
+00:00:42,49 --> 00:00:45,94
+One click applies the proven fix and drafts the reply.
 
 13
-00:02:32,400 --> 00:02:39,080
-The loop is proven live. Tests pass 25 of 25. Playwright passes 22 of 22, with zero console errors.
+00:00:46,26 --> 00:00:49,98
+Raka edits one line for this customer, then sends.
 
 14
-00:02:42,400 --> 00:02:49,240
-Try it on your own support inbox. Free tier, one command, your own datapack. Solve it once. Never solve it twice.
+00:00:50,30 --> 00:00:53,33
+Memory assists the agent, and it never replaces the agent.
+
+15
+00:00:53,66 --> 00:00:57,47
+When Maya meets a similar ticket, she finds Raka's stored fix.
+
+16
+00:00:57,79 --> 00:01:02,57
+The desk marks cross-agent reuse, with the storing agent named.
+
+17
+00:01:02,89 --> 00:01:07,48
+When two stored fixes disagree, the desk shows the conflict.
+
+18
+00:01:07,81 --> 00:01:11,71
+The chosen fix stands, and the decision enters the trace.
+
+19
+00:01:12,03 --> 00:01:16,21
+Outcomes teach the ranking, but only within strict limits.
+
+20
+00:01:16,53 --> 00:01:21,40
+Proven reuse adds a small bonus, capped so popularity cannot bury relevance.
+
+21
+00:01:21,72 --> 00:01:27,51
+Promoted knowledge reads back into search, labelled shared knowledge.
+
+22
+00:01:27,83 --> 00:01:33,02
+One real tester resolved a genuine Safari checkout ticket from memory.
+
+23
+00:01:33,35 --> 00:01:36,98
+Best match scored zero point six six, closed in under one minute.
+
+24
+00:01:37,30 --> 00:01:42,40
+Matches below zero point five zero are marked weak, with apply kept secondary.
+
+25
+00:01:42,72 --> 00:01:47,27
+Second session best match scored zero point three five and was not applied.
+
+26
+00:01:47,59 --> 00:01:51,63
+That ticket was solved fresh, and both sessions came from the same tester.
+
+27
+00:01:51,95 --> 00:01:58,98
+The dashboard records two resolved, one from memory, one fresh, fifty percent reuse, six point eight minutes saved.
+
+28
+00:01:59,30 --> 00:02:04,03
+One unique tester is still needed besides Maskur, and that limit stays on screen.
+
+29
+00:02:04,35 --> 00:02:10,60
+The suite passes eighty-four tests, and browser quality checks pass sixty-four of sixty-four.
+
+30
+00:02:10,92 --> 00:02:15,38
+Artifacts and direct Postgres access remain unused, so no surface is faked.
+
+31
+00:02:15,70 --> 00:02:19,70
+The desk is live, and the memory loop runs against real Meko.
+
+32
+00:02:20,02 --> 00:02:22,45
+Solve it once, and never solve it twice.
 

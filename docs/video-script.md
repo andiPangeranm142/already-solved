@@ -1,10 +1,12 @@
 # Demo video script, already-solved
 
-Status: production-ready script for the replacement video. The current
-public video is behind the current desk. Do not reuse its proof card,
-test count, dashboard numbers, or overlay layout.
+Status: published script. The public video at
+https://www.youtube.com/watch?v=fqNibkeuGC4 runs 2 minutes 23 seconds
+with the recall board desk, weak-match gate, and tester evidence
+across two sessions. The proof card states 84 tests passing with
+1 skip and Playwright mock QA 64/64.
 
-Runtime target: 3 minutes 40 seconds. English narration only. Read all
+Runtime: 2 minutes 23 seconds. English narration only. Read all
 scores and dashboard numbers from the recording screen.
 
 ## Narration

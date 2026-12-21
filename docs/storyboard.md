@@ -1,12 +1,13 @@
 # Demo video storyboard, already-solved
 
-Status: production-ready package. The public video still shows an older
-desk and an old test count. It does not show the two-agent queue,
-cross-agent reuse, conflict detection, or tester evidence. Replace it
-before the submission deadline. Do not present the current public video
-as proof of the current desk.
+Status: published. The public video at
+https://www.youtube.com/watch?v=fqNibkeuGC4 runs 2 minutes 23 seconds
+and shows the recall board desk, the main menu, the two-agent queue,
+cross-agent reuse, conflict handling, a weak match below the 0.50
+confidence gate, tester evidence across two sessions, and honest
+limits. This storyboard records the beats behind that published cut.
 
-Target: 3 minutes 40 seconds, under the 5-minute limit. Capture the real
+Runtime: 2 minutes 23 seconds, under the 5-minute limit. Capture the real
 hosted desk at 1920x1080. No static mockups. Product fills the frame.
 Cursor stays visible. One visible action per beat. Hold 1.5 seconds
 after each important click so a phone viewer can read the result.

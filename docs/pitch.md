@@ -82,13 +82,13 @@ CUE: Click "Mark resolved and store". Then open the dashboard. Point at each num
 
 SAY: "The dashboard moves from the resolved count already on screen to one more. Read the reuse rate from the screen."
 
-CUE: Point at minutes saved. Read the number on screen aloud, slowly. Read what is on screen. Do not quote 7 from memory. A fast run shows close to 7; a slower run, like the video's 1.7-minute handle, shows less.
+CUE: Point at minutes saved. Read the number on screen aloud, slowly. Read what is on screen. Do not quote 7 from memory. A fast run shows close to 7; a slower run shows less, and the published video shows the hosted dashboard at 6.8.
 
 SAY: "That is the 7-minute baseline minus this run's handle time."
 
 CUE: Say the baseline sentence in the same breath as the number you just read. In real use, the number comes from real handle times in the session log.
 
-NOTE: Live-read rule, 29 Nov 2026: minutes saved is read from the dashboard, never quoted from memory, because it depends on this run's handle time. In the live end-to-end run the resolve took 0 minutes of handle time and showed 7 minutes saved. In the Playwright run it took 0.2 minutes and showed 6.8 minutes saved. In the video run it took 1.7 minutes and showed 5.3 minutes saved. The formula is per spec and disclosed in the README: baseline 7 minutes, per-ticket savings clamped at zero, computed from the session log, never hardcoded.
+NOTE: Live-read rule, 29 Nov 2026: minutes saved is read from the dashboard, never quoted from memory, because it depends on this run's handle time. In the live end-to-end run the resolve took 0 minutes of handle time and showed 7 minutes saved. In the Playwright run it took 0.2 minutes and showed 6.8 minutes saved. The published video shows the hosted dashboard at 6.8 minutes saved. The formula is per spec and disclosed in the README: baseline 7 minutes, per-ticket savings clamped at zero, computed from the session log, never hardcoded.
 
 SAY: "Now watch the loop close. I open a second identical ticket. It finds the memory we just stored."
 
