@@ -70,8 +70,8 @@ function createMockMeko() {
         uploads.set('hash:' + args.content_hash, Buffer.alloc(0));
         return send({
           key: 'doc-' + args.content_hash.slice(0, 12),
-          upload_url: 'http://127.0.0.1:' + server.address().port + '/upload/' + args.content_hash,
-          method: 'POST',
+          url: 'http://127.0.0.1:' + server.address().port + '/upload/' + args.content_hash,
+          fields: { key: 'doc-' + args.content_hash.slice(0, 12), policy: 'mock-policy', 'x-amz-checksum-sha256': args.content_hash },
         });
       }
       if (name === 'knowledgebase_document_status') return send({ state: 'completed' });

@@ -599,7 +599,19 @@ function createMekoClient(options) {
       }
       const uploadUrl = parsed && (parsed.upload_url || parsed.url || parsed.presigned_url || parsed.put_url);
       if (!uploadUrl) throw new MekoError('MEKO_ERROR', 'Meko returned no knowledge upload URL.', 'Check the document type and size, then try ingestion again.');
-      const res = await fetch(uploadUrl, { method: parsed.method || 'POST', body: bytes, headers: parsed.headers || {} });
+      // Meko returns a presigned S3 POST: every returned field must be
+      // sent as multipart form data, with the file part last. Sending
+      // the raw bytes instead is rejected with HTTP 412.
+      let body = bytes;
+      let headers = parsed.headers || {};
+      if (parsed.fields && typeof parsed.fields === 'object') {
+        const form = new FormData();
+        for (const [field, value] of Object.entries(parsed.fields)) form.append(field, String(value));
+        form.append('file', new Blob([bytes]), filename);
+        body = form;
+        headers = {};
+      }
+      const res = await fetch(uploadUrl, { method: parsed.method || 'POST', body, headers });
       if (!res.ok) throw new MekoError('MEKO_ERROR', 'Knowledge upload failed with HTTP ' + res.status + '.', 'Request a fresh upload URL and try ingestion again.', res.status);
       return {
         filename,
