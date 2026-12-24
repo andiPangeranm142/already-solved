@@ -26,7 +26,7 @@
   <div class="hero-band">
     <p class="hero-kicker">Memory-first support desk</p>
     <p class="hero-headline">The fix is already<br>in the building.</p>
-    <p class="hero-sub">Hosted resolutions become shared memory with a full decision trace. Your sandbox session can recall them, store its own decision packet artifact in Meko, and leave hosted proof untouched.</p>
+    <p class="hero-sub">Approved resolutions become shared memory with a full decision trace. Your sandbox session can recall them, review its own fixes in the approval queue, and leave hosted proof untouched.</p>
     <div class="hero-ticker" aria-hidden="true"><span>Recall the fix</span><span>Show the trace</span><span>Flag weak matches</span><span>Store it back</span><span>Recall the fix</span><span>Show the trace</span><span>Flag weak matches</span><span>Store it back</span></div>
   </div>
   <nav class="main-menu" id="mainMenu" aria-label="Main menu" hidden>
@@ -89,8 +89,8 @@
 
           <section class="matches" aria-labelledby="matchesHeading">
             <div class="section-head">
-              <h3 id="matchesHeading">Past fixes from memory</h3>
-              <button class="btn btn-secondary btn-small" id="searchBtn" type="button">Search memory</button>
+              <h3 id="matchesHeading">Memory, product knowledge, and past conversations</h3>
+              <button class="btn btn-secondary btn-small" id="searchBtn" type="button">Search memory and knowledge</button>
             </div>
             <p class="matches-note" id="matchesNote"></p>
             <div id="conflictsList"></div>
@@ -113,9 +113,9 @@
 
           <section class="resolve" aria-labelledby="resolveHeading">
             <div class="section-head">
-              <h3 id="resolveHeading">Resolve and store</h3>
+              <h3 id="resolveHeading">Resolve, then human approval</h3>
             </div>
-            <p class="section-note" id="resolveScopeNote">Resolving in your sandbox stores a decision packet artifact in Meko and keeps the resolution in your session for your next sandbox ticket. Hosted evidence and shared memory stay unchanged.</p>
+            <p class="section-note" id="resolveScopeNote">Resolving sends the fix to the approval queue. Only after a human approves it does it become searchable shared learning in your sandbox. Pending and rejected fixes never move metrics. Hosted evidence and shared memory stay unchanged.</p>
             <div class="field">
               <label class="field-label" for="resolveDiagnosis">Diagnosis</label>
               <textarea id="resolveDiagnosis" rows="2" placeholder="What caused it?"></textarea>
@@ -134,10 +134,34 @@
               <input id="resolveOutcome" type="text" placeholder="Resolved." value="Resolved.">
             </div>
             <div class="btn-row">
-              <button class="btn btn-primary" id="resolveBtn" type="button">Mark resolved and store</button>
+              <button class="btn btn-primary" id="resolveBtn" type="button">Resolve and send to approval</button>
               <button class="btn btn-secondary" id="packetBtn" type="button" hidden>Open decision packet</button>
             </div>
             <p class="field-note" id="resolveNote"></p>
+          </section>
+
+          <section class="approval" id="approvalPanel" aria-labelledby="approvalHeading" hidden>
+            <div class="section-head">
+              <h3 id="approvalHeading">Approval queue</h3>
+              <span class="status-pill" id="approvalStatus"></span>
+            </div>
+            <p class="section-note" id="approvalNote"></p>
+            <div id="approvalActions">
+              <div class="field">
+                <label class="field-label" for="approvalFix">Fix under review</label>
+                <textarea id="approvalFix" rows="3"></textarea>
+              </div>
+              <div class="field">
+                <label class="field-label" for="approvalNoteInput">Review note (optional)</label>
+                <input id="approvalNoteInput" type="text" placeholder="Why this decision?">
+              </div>
+              <div class="btn-row">
+                <button class="btn btn-primary" id="approveBtn" type="button">Approve as shared learning</button>
+                <button class="btn btn-secondary" id="editApproveBtn" type="button">Edit and approve</button>
+                <button class="btn btn-secondary" id="rejectBtn" type="button">Reject</button>
+              </div>
+              <p class="field-note">In your sandbox you act as the support lead for your own session. Hosted approval stays operator-only.</p>
+            </div>
           </section>
 
           <section class="trace" aria-labelledby="traceHeading">
@@ -184,6 +208,13 @@
           <div class="metric-row"><span class="metric-name">Sandbox reuse rate</span><span class="metric-value" id="sandboxReuseRate">-</span></div>
           <div class="metric-row"><span class="metric-name">Sandbox decision packet artifacts</span><span class="metric-value" id="sandboxArtifactPackets">-</span></div>
         </div>
+      </section>
+      <section class="comparison-proof" aria-labelledby="comparisonHeading">
+        <h3 id="comparisonHeading">First-time versus repeat, measured</h3>
+        <p class="dashboard-note" id="comparisonNote">Steps count recorded decision trace steps. Context tokens are estimated from retrieved text at four characters per token; the desk makes no LLM call, so this is not model usage. Consistency compares the applied fix with the approved resolution fix. Older hosted sessions without these fields show n/a, never an invented value.</p>
+        <div class="metric-rows" id="comparisonRows"></div>
+        <p class="dashboard-note" id="approvalQueueNote"></p>
+        <p class="dashboard-note" id="knowledgeNote"></p>
       </section>
       <p class="dashboard-note">Learning is measured, not guessed: each proven reuse adds 0.03 to a fix rank, capped at 0.09. A fix set aside in a conflict loses 0.04, capped at 0.08. Relevance stays visible beside the adjusted rank.</p>
       <p class="dashboard-note" id="memoryCountNote"></p>

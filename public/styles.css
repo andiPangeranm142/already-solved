@@ -458,3 +458,12 @@ input[type="text"], select, textarea { border: 2px solid var(--ink); background:
 .sandbox-proof { margin-top: 28px; padding: 18px; border: 2px dashed var(--pine); background: #F3F8E8; }
 .sandbox-proof h3 { margin-top: 0; }
 #packetJson { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+
+.approval, .comparison-proof {
+  border: 2px dashed var(--ink, #17352a);
+  border-radius: 14px;
+  padding: 1rem;
+  margin: 1rem 0;
+  background: rgba(255, 248, 231, 0.72);
+}
+.approval .btn-row { flex-wrap: wrap; }

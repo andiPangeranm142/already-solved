@@ -160,9 +160,14 @@ test('sandbox resolve stores packet, keeps hosted proof still, and reuses own fi
   const base = await startServer(t, mock);
   const first = await createTicket(base, A, 'VPN drops every hour', 'The office VPN disconnects about once an hour for remote staff.');
   const resolved = await resolveTicket(base, A, first, 'Replaced the failing VPN gateway and retested the tunnel.');
-  const hash = resolved.ticket.resolution.artifactHash;
+  assert.equal(resolved.ticket.approval.status, 'pending');
+  const pendingSandbox = await api(base, '/api/metrics?scope=sandbox', A);
+  assert.equal(pendingSandbox.totalResolved, 0, 'pending fix does not move sandbox metrics');
+  assert.equal(pendingSandbox.approval.pending, 1);
+  const approved = await api(base, '/api/tickets/' + first.id + '/approval', A, { method: 'POST', body: JSON.stringify({ action: 'approve' }) });
+  const hash = approved.ticket.resolution.artifactHash;
   assert.match(hash, /^[a-f0-9]{64}$/);
-  assert.equal(mock.calls.artifactPut, 1);
+  assert.equal(mock.calls.artifactPut, 2, 'pending packet plus final approved packet');
   assert.equal(mock.calls.memoryAdd, 0, 'sandbox resolve must not write shared memory');
   const hosted = await api(base, '/api/metrics?scope=hosted', A);
   assert.equal(hosted.totalResolved, 0);
@@ -218,6 +223,10 @@ test('operator promote-evidence bridges sandbox to hosted exactly once', async (
   const base = await startServer(t, mock);
   const ticket = await createTicket(base, A, 'Invoice totals are blank', 'Invoice PDF totals render blank for every customer.');
   const resolved = await resolveTicket(base, A, ticket, 'Wait for font loading before rendering invoice totals.');
+  const blocked = await raw(base, '/api/tickets/' + ticket.id + '/promote-evidence', OPERATOR, { method: 'POST', body: '{}' });
+  assert.equal(blocked.status, 409, 'pending fix cannot become hosted evidence');
+  const approved = await api(base, '/api/tickets/' + ticket.id + '/approval', A, { method: 'POST', body: JSON.stringify({ action: 'approve' }) });
+  resolved.ticket = approved.ticket;
   const anon = await raw(base, '/api/tickets/' + ticket.id + '/promote-evidence', A, { method: 'POST', body: '{}' });
   assert.equal(anon.status, 403);
   const promoted = await api(base, '/api/tickets/' + ticket.id + '/promote-evidence', OPERATOR, { method: 'POST', body: '{}' });

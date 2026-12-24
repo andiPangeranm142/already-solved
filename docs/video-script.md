@@ -4,8 +4,8 @@ Status: published script. The public video at
 https://www.youtube.com/watch?v=WW9zRxW4NEU runs 2 minutes 40 seconds
 with the recall board desk, weak-match gate, tester evidence across
 three sessions from one tester, per-session sandbox, and decision
-packet artifacts. The proof card states 93 tests passing with
-1 skip and Playwright mock QA 80/80.
+packet artifacts. The proof card states 98 tests passing with
+1 skip and Playwright mock QA 85/85.
 
 Runtime: 2 minutes 40 seconds. English narration only. Read all
 scores and dashboard numbers from the recording screen.
@@ -51,8 +51,8 @@ scores and dashboard numbers from the recording screen.
 
 Use exact output from recording day. Current recorded proof:
 
-- npm test: 93 pass, 0 fail, 1 skip.
-- Playwright mock QA: 80/80 pass, desktop and mobile.
+- npm test: 98 pass, 0 fail, 1 skip.
+- Playwright mock QA: 85/85 pass, desktop and mobile.
 - Live desk: real Meko search, apply, send, resolve, cross-agent reuse,
   conflict choice, sandbox isolation, and decision packet read-back
   shown in the capture.
@@ -89,5 +89,7 @@ size.
 Published state: the public video shows the final recorded state,
 3 resolved tickets, 1 from memory and 2 fresh, 33% reuse, and 6.8
 minutes saved, with per-session sandbox and decision packet artifacts.
-Current proof is npm test 93 pass with 1 skip and Playwright mock QA
-80/80.
+Current proof is npm test 98 pass with 1 skip and Playwright mock QA
+85/85.
+
+Current package note: resolve now enters a human approval queue. Only approved fixes become searchable shared learning or move metrics; edit and approve and reject are recorded on the trace. Search runs one labelled context search across memory, product knowledge, and past conversations. Four product runbooks ingest idempotently into Meko knowledge; passages are reading context and cannot be applied as verified fixes. The dashboard compares first-time and repeat resolutions by handle time, recorded steps, estimated retrieved context tokens, and answer consistency, with legacy hosted rows showing n/a where fields were never recorded. Current proof is npm test 98 pass, 1 skip, and Playwright mock QA 85/85. The published video predates this package and must be rerendered before publish.

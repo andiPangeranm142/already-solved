@@ -25,7 +25,7 @@ const mock = http.createServer((req, res) => {
     const send = o => { res.writeHead(200, { 'Content-Type': 'text/event-stream' }); res.end(sse(p.id, o)); };
     if (p.method === 'initialize') return send({ protocolVersion: '2024-11-05', serverInfo: { name: 'mock', version: 'mock' }, capabilities: {} });
     const name = p.params && p.params.name, args = (p.params && p.params.arguments) || {};
-    if (name === 'memory_search' && searchDelayMs) await new Promise(r => setTimeout(r, searchDelayMs));
+    if ((name === 'memory_search' || name === 'context_search') && searchDelayMs) await new Promise(r => setTimeout(r, searchDelayMs));
     switch (name) {
       case 'conversation_create': { const id = 'conv-' + (++convSeq); conversations.set(id, { id, title: args.title || '', messages: [] }); return send({ id }); }
       case 'conversation_add_message': { const c = conversations.get(args.conversation_id); if (c) c.messages.push({ input: args.input, output: args.output, reasoning: args.reasoning || '' });
@@ -36,6 +36,9 @@ const mock = http.createServer((req, res) => {
       case 'conversation_list': return send({ conversations: [...conversations.values()].map(c => ({ id: c.id, title: c.title })) });
       case 'conversation_delete': conversations.delete(args.conversation_id); return send({ status: 'deleted' });
       case 'memory_add': { const id = 'mem-' + (++memSeq); let md = {}; try { md = JSON.parse(args.metadata || '{}'); } catch {} memories.set(id, { id, text: args.text, metadata: md, created_at: new Date().toISOString(), promoted: false }); return send({ id }); }
+      case 'context_search': { const memory = [...memories.values()].filter(m => !m.promoted).map(m => ({...m, memory: m.text, score: score(args.query || '', m.text), raw_similarity_score: score(args.query || '', m.text) })).filter(m => m.score > 0).sort((a, b) => b.score - a.score).slice(0, args.limit || 5);
+        return send({ memory, knowledge_base: [{ document_id: 'doc-checkout', filename: 'checkout-and-payments.md', title: 'Checkout and payments runbook', chunk_text: 'Safari blocks third-party cookies. Cross-site session cookies need SameSite=None and Secure, or use a full-page checkout redirect.', score: 0.82 }], conversation: [{ conversation_id: 'conv-old', title: 'Past Safari checkout conversation', text: 'A past conversation discussed a dead Safari checkout button.', score: 0.61 }], match_quality: 'high' }); }
+      case 'knowledgebase_search': return send({ results: [{ document_id: 'doc-checkout', filename: 'checkout-and-payments.md', title: 'Checkout and payments runbook', chunk_text: 'Safari blocks third-party cookies.', score: 0.82 }] });
       case 'memory_search': { const results = [...memories.values()].filter(m => !m.promoted).map(m => ({...m, memory: m.text, score: score(args.query || '', m.text), raw_similarity_score: score(args.query || '', m.text) })).filter(m => m.score > 0).sort((a, b) => b.score - a.score).slice(0, args.limit || 5); return send({ results }); }
       case 'memory_get_by_id': { const m = memories.get(args.memory_id); return send(m ? {...m, memory: m.text }: { error: 'not_found' }); }
       case 'memory_get_all': { const rows = [...memories.values()].filter(m => !!m.promoted === !!args.promoted).map(m => ({...m, data: m.text })); return send(args.promoted ? { promoted_memories: rows, total: rows.length, page: 1, total_pages: 1 }: { memories: rows, total: rows.length, page: 1, total_pages: 1 }); }
@@ -132,6 +135,8 @@ async function main() {
     check('search: auto-notes skipped, real fix shown', /SameSite/.test(matchText) && !/Auto note/.test(matchText), 'cards=' + await page.locator('.match-card').count());
     const firstCard = await page.locator('.match-card').first().textContent();
     check('search: top match is Safari seed', /Checkout button does nothing on Safari/.test(firstCard));
+    check('search: product knowledge labelled not a verified fix', /Product knowledge, not a verified fix/.test(matchText) && /Past conversation, not a verified fix/.test(matchText));
+    check('search: retrieved context tokens shown', /estimated tokens/.test(await page.textContent('#matchesNote')));
 
     // Apply only shown match (API-level, same local server)
     const sandboxSession = await page.evaluate(() => sessionStorage.getItem('already-solved-sandbox-session'));
@@ -209,6 +214,7 @@ async function main() {
     await page.click('#resolveBtn');
     await page.waitForFunction(() => /decision packet/.test(document.getElementById('resolveNote').textContent) || document.getElementById('ticketStatus').textContent === 'Resolved', null, { timeout: 15000 });
     check('resolve: sandbox packet stored + status Resolved', (await page.textContent('#ticketStatus')).trim() === 'Resolved' && artifacts.size === 1, 'artifacts=' + artifacts.size);
+    check('approval: pending panel visible before shared learning', await page.isVisible('#approvalPanel') && /pending/.test(await page.textContent('#approvalStatus')) && /not searchable shared learning/.test(await page.textContent('#approvalNote')));
     await page.click('#packetBtn');
     await page.waitForSelector('#packetDialog:not([hidden])', { timeout: 15000 });
     await page.waitForFunction(() => document.getElementById('packetJson').value.includes('already-solved-decision-packet'), null, { timeout: 15000 });
@@ -217,6 +223,10 @@ async function main() {
     await page.keyboard.press('Escape');
     check('packet: Escape closes dialog', await page.evaluate(() => document.getElementById('packetDialog').hidden));
     check('resolve: Solved from memory stamp', await page.isVisible('#ticketStamp'));
+    await page.click('#approveBtn');
+    await page.waitForFunction(() => document.getElementById('approvalStatus').textContent === 'approved', null, { timeout: 15000 });
+    check('approval: human approve makes fix shared learning', /searchable shared learning/.test(await page.textContent('#approvalNote')) && artifacts.size === 2, 'artifacts=' + artifacts.size);
+    await page.screenshot({ path: path.join(SHOTS, 'approval-desktop.png') });
     const dis = await page.evaluate(() => ({resolveBtn: document.getElementById('resolveBtn').disabled, searchBtn: document.getElementById('searchBtn').disabled, sendReplyBtn: document.getElementById('sendReplyBtn').disabled, saveDraftBtn: document.getElementById('saveDraftBtn').disabled, draftText: document.getElementById('draftText').disabled, resolveFix: document.getElementById('resolveFix').disabled, resolveLabel: document.getElementById('resolveBtn').textContent}));
     check('resolve: controls disabled after resolve', dis.resolveBtn && dis.searchBtn && dis.draftText, JSON.stringify(dis));
     await page.waitForTimeout(2300);
@@ -227,6 +237,7 @@ async function main() {
     await page.click('[data-view="dashboard"]');
     await page.waitForFunction(() => document.getElementById('reuseRateValue').textContent.includes('%'), null, { timeout: 10000 });
     check('dashboard: hosted proof does not move for sandbox resolve', (await page.textContent('#reuseRateValue')).trim() === '0%', 'reuse=' + (await page.textContent('#reuseRateValue')).trim());
+    check('dashboard: first-time versus repeat measured rows render', /Hosted first-time count/.test(await page.textContent('#comparisonRows')) && /Your sandbox repeat average retrieved context tokens/.test(await page.textContent('#comparisonRows')) && /approval queue/.test(await page.textContent('#approvalQueueNote')));
     check('dashboard: sandbox session panel moves', (await page.textContent('#sandboxTotalResolved')).trim() === '1' && (await page.textContent('#sandboxArtifactPackets')).trim() === '1', (await page.textContent('#sandboxMetricsNote')).trim());
     check('dashboard: promoted count excludes fix-less probe', (await page.textContent('#metricPromoted')).trim() === '0', 'promoted=' + (await page.textContent('#metricPromoted')).trim());
     check('dashboard: promoted record versus stored resolution explained', /hidden Meko record, not automatically a stored resolution/.test(await page.textContent('#memoryCountNote')), (await page.textContent('#memoryCountNote')).slice(0,180));

@@ -360,7 +360,8 @@ async function storeResolution(base, ticket, fix, diagnosis, promoteEvidence) {
       outcome: 'Resolved.',
     }),
   });
-  if (!promoteEvidence) return resolved;
+  const approved = await api(base, '/api/tickets/' + ticket.id + '/approval', { method: 'POST', body: JSON.stringify({ action: 'approve' }) });
+  if (!promoteEvidence) return approved;
   return api(base, '/api/tickets/' + ticket.id + '/promote-evidence', {
     method: 'POST', body: '{}', headers: { 'x-operator-token': 'test-operator-token' },
   });

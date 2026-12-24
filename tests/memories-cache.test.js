@@ -290,7 +290,11 @@ test('resolving a ticket invalidates the cache', async (t) => {
     method: 'POST', headers: { 'x-operator-token': 'test-operator-token' },
     body: JSON.stringify({ fix: 'Replaced the failing VPN gateway.', diagnosis: 'Gateway hardware fault.', verification: 'VPN stayed up for 24 hours.', outcome: 'Resolved.' }),
   });
-  assert.ok(resolved.ticket.resolution.memoryId, 'resolve stored a memory');
+  assert.equal(resolved.ticket.approval.status, 'pending');
+  assert.equal(resolved.ticket.resolution.memoryId, null, 'pending hosted fix is not in shared memory yet');
+  const approved = await api(base, '/api/tickets/' + created.ticket.id + '/approval', { method: 'POST', headers: { 'x-operator-token': 'test-operator-token' }, body: JSON.stringify({ action: 'approve' }) });
+  assert.ok(approved.ticket.resolution.memoryId, 'approval stored a memory');
+  resolved.ticket = approved.ticket;
   const second = await api(base, '/api/memories');
   assert.equal(second.total, 13);
   assert.ok(second.memories.some((m) => m.id === resolved.ticket.resolution.memoryId), 'new resolution is listed');

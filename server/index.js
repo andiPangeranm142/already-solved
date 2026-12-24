@@ -12,9 +12,9 @@ const crypto = require('crypto');
 const { createMekoClient, MekoError, isResolutionMemory } = require('./lib/meko');
 const { createTicketStore } = require('./lib/ticket-store');
 const { AGENTS, getAgent, resolveAgentId, isValidAgentId, storedByFromMetadata } = require('./lib/agents');
-const { issueTokens, issueFingerprint, findConflicts } = require('./lib/conflicts');
+const { issueTokens, issueFingerprint, findConflicts, tokenize, dice } = require('./lib/conflicts');
 const { buildLearningSignals, applyLearningToMatches, knowledgeMatchScore, summarizeLearning } = require('./lib/learning');
-const { computeMetrics, handleMinutesBetween, minutesSavedForTicket, BASELINE_HANDLE_MINUTES } = require('./lib/metrics');
+const { computeMetrics, computeComparison, estimateContextTokens, handleMinutesBetween, minutesSavedForTicket, BASELINE_HANDLE_MINUTES } = require('./lib/metrics');
 const { checkRateLimit, getHeader } = require('./lib/rate-limit');
 const { SEED_TICKETS, buildMemoryText } = require('./lib/seed-data');
 const { buildDecisionPacket, parseDecisionPacket } = require('./lib/decision-packet');
@@ -513,6 +513,8 @@ function matchFromMemory(memory, ticket, source, score) {
     crossAgent: attribution.crossAgent,
     createdAt: memory.createdAt,
     artifactHash: (memory.metadata && memory.metadata.artifactHash) || null,
+    verifiedFix: true,
+    canApply: true,
   };
 }
 
@@ -563,6 +565,8 @@ function sandboxMatchFromTicket(source, current, score) {
     crossAgent: resolveAgentId(source.agentId) !== resolveAgentId(current.agentId),
     createdAt: resolution.resolvedAt || source.createdAt,
     artifactHash: resolution.artifactHash || null,
+    verifiedFix: true,
+    canApply: true,
   };
 }
 
@@ -573,7 +577,7 @@ function agentNameFor(agentId) {
 async function sandboxMatches(ticket, query, context) {
   if (ticketScope(ticket) !== 'sandbox' || !context) return [];
   const own = scopedTickets(await ticketStore().listTickets(), 'sandbox', context)
-    .filter((entry) => entry.id !== ticket.id && entry.status === 'resolved' && entry.resolution && entry.resolution.fix);
+    .filter((entry) => entry.id !== ticket.id && entry.status === 'resolved' && entry.resolution && entry.resolution.fix && (!entry.approval || entry.approval.status === 'approved'));
   return own
     .map((entry) => {
       const trace = { title: entry.title, symptoms: entry.description };
@@ -585,6 +589,48 @@ async function sandboxMatches(ticket, query, context) {
     .map((entry) => sandboxMatchFromTicket(entry.entry, ticket, entry.score));
 }
 
+function matchFromKnowledgeDoc(hit) {
+  return {
+    memoryId: 'knowledge:' + (hit.id || hit.title),
+    score: hit.score,
+    rawSimilarityScore: null,
+    scoreSource: 'meko-knowledgebase-search',
+    source: 'knowledge-doc',
+    promoted: false,
+    verifiedFix: false,
+    canApply: false,
+    title: hit.title,
+    text: hit.text,
+    trace: { title: hit.title, symptoms: '', diagnosis: '', fix: '', verification: '', outcome: '' },
+    metadata: hit.metadata || {},
+    storedByAgent: null,
+    crossAgent: false,
+    createdAt: hit.createdAt,
+    artifactHash: null,
+  };
+}
+
+function matchFromConversationHit(hit) {
+  return {
+    memoryId: 'conversation:' + (hit.id || hit.title),
+    score: hit.score,
+    rawSimilarityScore: null,
+    scoreSource: 'meko-context-search',
+    source: 'conversation',
+    promoted: false,
+    verifiedFix: false,
+    canApply: false,
+    title: hit.title,
+    text: hit.text,
+    trace: { title: hit.title, symptoms: '', diagnosis: '', fix: '', verification: '', outcome: '' },
+    metadata: hit.metadata || {},
+    storedByAgent: null,
+    crossAgent: false,
+    createdAt: hit.createdAt,
+    artifactHash: null,
+  };
+}
+
 async function handleSearchTicket(id, context, req) {
   const ticket = await getAccessibleTicket(id, context, req, true);
   if (ticket.status === 'resolved') {
@@ -592,12 +638,32 @@ async function handleSearchTicket(id, context, req) {
   }
   const conversationId = await ensureConversation(ticket);
   const query = ticket.title + '. ' + ticket.description;
-  // Ask for a wider candidate set, then keep five resolutions: Meko
-  // auto-notes can occupy top ranks and must not hide a real fix.
-  const { results } = await meko.searchMemory({ query, conversationId, limit: 20 });
-  // Meko also auto-extracts short notes from conversation turns; those
-  // hold no fix, so only stored resolutions are shown as past fixes.
-  const resolutions = results.filter(isResolutionMemory).slice(0, 10);
+  // One context_search across memory, product knowledge, and past
+  // conversations, with labelled buckets. Older deployments and local
+  // mocks without context_search fall back to memory_search plus
+  // knowledgebase_search, so the judge path never depends on one tool.
+  let memoryRows = [];
+  let knowledgeDocMatches = [];
+  let conversationMatches = [];
+  let searchMode = 'context_search';
+  let knowledgeUnavailable = false;
+  try {
+    const contextResult = await meko.contextSearch({ query, conversationId, limit: 20 });
+    memoryRows = contextResult.memory;
+    knowledgeDocMatches = contextResult.knowledge.map(matchFromKnowledgeDoc);
+    conversationMatches = contextResult.conversations.map(matchFromConversationHit);
+  } catch (contextErr) {
+    searchMode = 'memory_search+knowledgebase_search';
+    const { results } = await meko.searchMemory({ query, conversationId, limit: 20 });
+    memoryRows = results;
+    try {
+      const kb = await meko.searchKnowledge({ query, conversationId, limit: 8 });
+      knowledgeDocMatches = kb.results.map(matchFromKnowledgeDoc);
+    } catch {
+      knowledgeUnavailable = true;
+    }
+  }
+  const resolutions = memoryRows.filter(isResolutionMemory).slice(0, 10);
   const memoryMatches = resolutions.map((m) => matchFromMemory(m, ticket, 'memory', m.score));
   const knowledge = await knowledgeMatches(
     ticket,
@@ -611,48 +677,66 @@ async function handleSearchTicket(id, context, req) {
     tickets: [...scopedTickets(allTickets, 'hosted', null), ...scopedTickets(allTickets, 'sandbox', context)],
     sessions: [...scopedSessions(allSessions, 'hosted', null), ...scopedSessions(allSessions, 'sandbox', context)],
   });
-  ticket.matches = applyLearningToMatches(
+  const fixMatches = applyLearningToMatches(
     [...memoryMatches, ...(knowledge || []), ...ownSandboxMatches],
     signals,
-  ).slice(0, 5);
-  const top = ticket.matches[0];
+  );
+  const contextMatches = [...knowledgeDocMatches, ...conversationMatches]
+    .filter((m) => typeof m.score !== 'number' || m.score > 0)
+    .sort((a, b) => (b.score || 0) - (a.score || 0))
+    .slice(0, 3)
+    .map((m) => ({ ...m, rankScore: m.score, learning: { provenReuse: 0, conflictKept: 0, conflictSetAside: 0, conflictDismissed: 0, corrections: 0, adjustment: 0 } }));
+  // Verified fixes lead. Product knowledge and conversations follow as
+  // reading context and can never be applied as a fix.
+  ticket.matches = [...fixMatches.slice(0, 5), ...contextMatches];
+  const top = fixMatches[0] || null;
   const crossAgentTop = top && top.crossAgent ? top : null;
-  // Conflict detection: two stored resolutions about the same issue
-  // that prescribe different fixes form a conflict group, and the desk
-  // must ask which fix stands instead of silently taking the top
-  // score. Groups already decided on this ticket (resolved or
-  // dismissed) stay closed: the trace records the decision, and a new
-  // search only surfaces groups this ticket has not decided yet. A
-  // third disagreeing memory changes the group id, so it surfaces as
-  // a new group.
   const closed = new Set(ticket.closedConflicts || []);
-  ticket.conflicts = findConflicts(ticket.matches).filter((g) => !closed.has(g.id));
+  ticket.conflicts = findConflicts(fixMatches.slice(0, 5)).filter((g) => !closed.has(g.id));
   const conflictByMemory = new Map();
   for (const group of ticket.conflicts) {
     for (const memberId of group.memberIds) conflictByMemory.set(memberId, group.id);
   }
   for (const match of ticket.matches) match.conflictId = conflictByMemory.get(match.memoryId) || null;
+  ticket.searchMetrics = {
+    mode: searchMode,
+    queryContextTokens: estimateContextTokens(query),
+    retrievedContextTokens: ticket.matches.reduce((sum, m) => sum + estimateContextTokens(m.text), 0),
+    method: 'Estimated from retrieved text at four characters per token. No LLM call is made by the desk.',
+    sources: {
+      memory: memoryMatches.length,
+      sharedKnowledgeFixes: (knowledge || []).length,
+      sandbox: ownSandboxMatches.length,
+      productKnowledge: knowledgeDocMatches.length,
+      conversations: conversationMatches.length,
+    },
+    topScore: top && typeof top.score === 'number' ? top.score : null,
+    searchedAt: nowIso(),
+  };
   const conflictNote = ticket.conflicts.length > 0
     ? ' Two stored fixes disagree on this issue (' + ticket.conflicts.length + ' conflict' + (ticket.conflicts.length === 1 ? '' : 's') + '); pick the fix that stands before applying one.'
     : '';
-  const knowledgeNote = knowledge === null
-    ? ' Shared knowledge could not be read back for this search.'
-    : knowledge.length > 0
-      ? ' ' + knowledge.length + ' promoted knowledge fix' + (knowledge.length === 1 ? '' : 'es') + ' read back into the results.'
+  const knowledgeNote = knowledgeUnavailable
+    ? ' Product knowledge search was unavailable for this search.'
+    : knowledgeDocMatches.length > 0
+      ? ' ' + knowledgeDocMatches.length + ' product knowledge passage' + (knowledgeDocMatches.length === 1 ? '' : 's') + ' shown as reading context, not as a verified fix.'
       : '';
+  const promotedNote = knowledge && knowledge.length > 0
+    ? ' ' + knowledge.length + ' promoted knowledge fix' + (knowledge.length === 1 ? '' : 'es') + ' read back into the results.'
+    : '';
   const learningNote = top && top.learning && top.learning.adjustment !== 0
     ? ' Ranking includes a measured learning adjustment of ' + (top.learning.adjustment > 0 ? '+' : '') + top.learning.adjustment.toFixed(2) + ' from proven reuse and conflict decisions.'
     : '';
   traceStep(
     ticket,
     'memory-search',
-    ticket.matches.length === 0
-      ? 'Memory search ran. No past fix matches this ticket.'
-      : 'Memory search found ' + ticket.matches.length + ' past fix' + (ticket.matches.length === 1 ? '' : 'es') + '. Best match: "' + top.title + '" (relevance ' + (top.score === null ? 'n/a' : top.score.toFixed(2)) + ')' + (crossAgentTop ? ', stored by ' + crossAgentTop.storedByAgent.name + ': reuse across agents.' : '.') + knowledgeNote + learningNote + conflictNote,
+    !top
+      ? 'Context search ran across memory, product knowledge, and past conversations. No verified past fix matches this ticket.' + knowledgeNote
+      : 'Context search found ' + fixMatches.length + ' verified past fix' + (fixMatches.length === 1 ? '' : 'es') + '. Best match: "' + top.title + '" (relevance ' + (top.score === null ? 'n/a' : top.score.toFixed(2)) + ')' + (crossAgentTop ? ', stored by ' + crossAgentTop.storedByAgent.name + ': reuse across agents.' : '.') + promotedNote + knowledgeNote + learningNote + conflictNote + ' Retrieved context is about ' + ticket.searchMetrics.retrievedContextTokens + ' estimated tokens.',
     conversationId,
   );
   await ticketStore().saveTicket(ticket);
-  return { ticket: publicTicket(ticket), matches: ticket.matches, conflicts: ticket.conflicts };
+  return { ticket: publicTicket(ticket), matches: ticket.matches, conflicts: ticket.conflicts, searchMetrics: ticket.searchMetrics };
 }
 
 // Shared by apply and conflict resolution: put a stored fix on the
@@ -684,6 +768,9 @@ async function handleApply(id, body, context, req) {
   const match = (ticket.matches || []).find((m) => m.memoryId === body.memoryId);
   if (!match) {
     throw httpError(400, 'NOT_A_MATCH', 'That memory is not in this ticket\'s latest search results.', 'Run the memory search, then pick one of the matches shown.');
+  }
+  if (match.canApply === false || match.verifiedFix === false) {
+    throw httpError(400, 'NOT_A_VERIFIED_FIX', 'Product knowledge and past conversations are reading context, not a verified fix.', 'Use the passage to guide a fresh solve, or apply a verified past fix.');
   }
   const isWeak = match.score === null || typeof match.score !== 'number' || match.score < 0.5;
   if (isWeak && body.weakOverride !== true) {
@@ -841,6 +928,93 @@ async function handleSendReply(id, context, req) {
   return { ticket: publicTicket(ticket) };
 }
 
+function appliedFixText(ticket) {
+  const match = (ticket.matches || []).find((m) => m.memoryId === ticket.appliedMemoryId);
+  return match && match.trace ? match.trace.fix || '' : '';
+}
+
+function consistencyFor(ticket, fix) {
+  const applied = appliedFixText(ticket);
+  if (!applied || !fix) return null;
+  return Math.round(dice(tokenize(applied), tokenize(fix)) * 100) / 100;
+}
+
+async function finalizeApprovedResolution(ticket, context) {
+  const scope = ticketScope(ticket);
+  const resolution = ticket.resolution;
+  const conversationId = await ensureConversation(ticket);
+  const packet = await storeDecisionPacket(ticket, resolution, scope, conversationId);
+  resolution.artifactHash = packet.contentHash;
+  resolution.artifactFilename = packet.filename;
+  let memoryId = resolution.memoryId || null;
+  if (scope === 'hosted' && !memoryId) {
+    const agent = getAgent(resolveAgentId(ticket.agentId));
+    const memoryText = [
+      'RESOLVED: ' + ticket.title,
+      'Customer: ' + ticket.customer + ' | Channel: ' + ticket.channel,
+      'Symptoms: ' + ticket.description,
+      'Diagnosis: ' + (resolution.diagnosis || (ticket.appliedMemoryId ? 'See the applied memory trace.' : 'Diagnosed during this ticket.')),
+      'Fix applied: ' + resolution.fix,
+      'Verification: ' + (resolution.verification || 'Fix applied and reply sent to the customer.'),
+      'Outcome: ' + resolution.outcome,
+    ].join('\n');
+    const tokens = resolution.issueTokens || issueTokens(ticket.title, ticket.description);
+    const added = await meko.addMemory({
+      text: memoryText,
+      conversationId,
+      metadata: {
+        kind: 'resolution',
+        ticketId: ticket.id,
+        customer: ticket.customer,
+        channel: ticket.channel,
+        agentId: agent.id,
+        agentName: agent.name,
+        fromMemory: resolution.fromMemory,
+        appliedMemoryId: ticket.appliedMemoryId || null,
+        appliedMemoryScore: resolution.appliedMemoryScore,
+        appliedMemoryRankScore: resolution.appliedMemoryRankScore,
+        appliedMemorySource: resolution.appliedMemorySource,
+        appliedMemoryLearning: ticket.appliedMemoryLearning || null,
+        appliedMemoryStoredBy: ticket.appliedMemoryStoredBy || null,
+        artifactHash: packet.contentHash,
+        artifactFilename: packet.filename,
+        issueTokens: tokens,
+        issueFingerprint: issueFingerprint(tokens),
+        approval: ticket.approval || null,
+        demo: false,
+      },
+    });
+    memoryId = added.id;
+    if (!memoryId) throw new MekoError('MEKO_ERROR', 'Meko stored the resolution but returned no memory id.', 'Check the memory list; the resolution may already be stored.');
+    resolution.memoryId = memoryId;
+  }
+  await ticketStore().appendSession({
+    ticketId: ticket.id,
+    title: ticket.title,
+    agentId: resolution.agentId,
+    resolvedAt: resolution.resolvedAt,
+    approvedAt: ticket.approval ? ticket.approval.reviewedAt : null,
+    handleMinutes: resolution.handleMinutes,
+    fromMemory: resolution.fromMemory,
+    memoryId,
+    artifactHash: packet.contentHash,
+    scope,
+    sandboxOwnerHash: scope === 'sandbox' ? ticket.sandboxOwnerHash : null,
+    appliedMemoryId: ticket.appliedMemoryId || null,
+    appliedMemoryScore: resolution.appliedMemoryScore,
+    appliedMemoryRankScore: resolution.appliedMemoryRankScore,
+    appliedMemorySource: resolution.appliedMemorySource,
+    steps: (ticket.trace || []).length,
+    contextTokensRetrieved: ticket.searchMetrics ? ticket.searchMetrics.retrievedContextTokens : null,
+    queryContextTokens: ticket.searchMetrics ? ticket.searchMetrics.queryContextTokens : null,
+    consistencyScore: consistencyFor(ticket, resolution.fix),
+    approvalStatus: 'approved',
+    approvalEdited: Boolean(ticket.approval && ticket.approval.edited),
+  });
+  if (scope === 'hosted') invalidateMemoriesCache();
+  return packet;
+}
+
 async function handleResolve(id, body, context, req) {
   const ticket = await getAccessibleTicket(id, context, req, true);
   if (ticket.status === 'resolved') throw httpError(400, 'ALREADY_RESOLVED', 'This ticket is already resolved.', 'Open a new ticket for a new issue.');
@@ -849,7 +1023,6 @@ async function handleResolve(id, body, context, req) {
   checkLength(body.diagnosis, 'diagnosis');
   checkLength(body.verification, 'verification');
   checkLength(body.outcome, 'outcome');
-  const conversationId = await ensureConversation(ticket);
   const resolvedAt = nowIso();
   const handleMinutes = handleMinutesBetween(ticket.workStartedAt, resolvedAt);
   const outcome = optionalString(body, 'outcome', 'Resolved.');
@@ -860,7 +1033,9 @@ async function handleResolve(id, body, context, req) {
   const agent = getAgent(resolveAgentId(ticket.agentId));
   const minutesSaved = fromMemory ? minutesSavedForTicket(handleMinutes, BASELINE_HANDLE_MINUTES) : 0;
   const scope = ticketScope(ticket);
-  const resolution = {
+  const resolutionTokens = issueTokens(ticket.title, ticket.description);
+  ticket.status = 'resolved';
+  ticket.resolution = {
     outcome, diagnosis, fix, verification,
     memoryId: null,
     artifactHash: null,
@@ -874,85 +1049,98 @@ async function handleResolve(id, body, context, req) {
     appliedMemoryScore: typeof ticket.appliedMemoryScore === 'number' ? ticket.appliedMemoryScore : null,
     appliedMemoryRankScore: typeof ticket.appliedMemoryRankScore === 'number' ? ticket.appliedMemoryRankScore : null,
     appliedMemorySource: ticket.appliedMemorySource || null,
+    issueTokens: resolutionTokens,
+    issueFingerprint: issueFingerprint(resolutionTokens),
   };
-  // Packet first: artifact_put is content-addressed and idempotent, so
-  // a retry after a later failure stores the same file, never a copy.
-  // The packet trace is the trace at resolve time; the stored steps
-  // below are added to the ticket after the packet is safe in Meko.
-  const resolutionTokens = issueTokens(ticket.title, ticket.description);
-  resolution.issueTokens = resolutionTokens;
-  resolution.issueFingerprint = issueFingerprint(resolutionTokens);
-  const packet = await storeDecisionPacket(ticket, resolution, scope, conversationId);
-  resolution.artifactHash = packet.contentHash;
-  resolution.artifactFilename = packet.filename;
-  let memoryId = null;
-  if (scope === 'hosted') {
-    const memoryText = [
-      'RESOLVED: ' + ticket.title,
-      'Customer: ' + ticket.customer + ' | Channel: ' + ticket.channel,
-      'Symptoms: ' + ticket.description,
-      'Diagnosis: ' + (diagnosis || (ticket.appliedMemoryId ? 'See the applied memory trace.' : 'Diagnosed during this ticket.')),
-      'Fix applied: ' + fix,
-      'Verification: ' + (verification || 'Fix applied and reply sent to the customer.'),
-      'Outcome: ' + outcome,
-    ].join('\n');
-    const tokens = issueTokens(ticket.title, ticket.description);
-    const added = await meko.addMemory({
-      text: memoryText,
-      conversationId,
-      metadata: {
-        kind: 'resolution',
-        ticketId: ticket.id,
-        customer: ticket.customer,
-        channel: ticket.channel,
-        agentId: agent.id,
-        agentName: agent.name,
-        fromMemory,
-        appliedMemoryId: ticket.appliedMemoryId || null,
-        appliedMemoryScore: resolution.appliedMemoryScore,
-        appliedMemoryRankScore: resolution.appliedMemoryRankScore,
-        appliedMemorySource: resolution.appliedMemorySource,
-        appliedMemoryLearning: ticket.appliedMemoryLearning || null,
-        appliedMemoryStoredBy: ticket.appliedMemoryStoredBy || null,
-        artifactHash: packet.contentHash,
-        artifactFilename: packet.filename,
-        issueTokens: tokens,
-        issueFingerprint: issueFingerprint(tokens),
-        demo: false,
-      },
-    });
-    memoryId = added.id;
-    if (!memoryId) {
-      throw new MekoError('MEKO_ERROR', 'Meko stored the resolution but returned no memory id.', 'Check the memory list; the resolution may already be stored.');
-    }
-    resolution.memoryId = memoryId;
-  }
-  ticket.status = 'resolved';
-  ticket.resolution = resolution;
-  await ticketStore().appendSession({
-    ticketId: ticket.id,
-    title: ticket.title,
-    agentId: agent.id,
-    resolvedAt,
-    handleMinutes,
-    fromMemory,
-    memoryId,
-    artifactHash: packet.contentHash,
-    scope,
-    sandboxOwnerHash: scope === 'sandbox' ? ticket.sandboxOwnerHash : null,
-    appliedMemoryId: ticket.appliedMemoryId || null,
-    appliedMemoryScore: resolution.appliedMemoryScore,
-    appliedMemoryRankScore: resolution.appliedMemoryRankScore,
-    appliedMemorySource: resolution.appliedMemorySource,
-  });
-  if (scope === 'sandbox') {
-    traceStep(ticket, 'resolution-stored', 'Resolution stored in your sandbox session by ' + agent.name + (fromMemory ? ' (solved from memory; ' + minutesSaved + ' min saved in sandbox).' : ' (solved fresh).') + ' Hosted evidence and shared memory were not changed.', packet.contentHash);
-  } else {
-    traceStep(ticket, 'resolution-stored', 'Resolution stored in Meko as a new memory by ' + agent.name + (fromMemory ? ' (solved from memory; ' + minutesSaved + ' min saved).' : ' (solved fresh).'), memoryId);
-  }
-  traceStep(ticket, 'decision-packet-stored', 'Decision packet stored as a Meko artifact. Open it to read the whole ticket, matches considered, draft, trace, and verification back as one file.', packet.contentHash);
+  // Human approval gate: a resolved ticket helps the customer at once,
+  // but the fix becomes shared learning only after a person approves
+  // it. Pending and rejected fixes are not searchable, do not move
+  // metrics, and never enter shared memory.
+  ticket.approval = {
+    status: 'pending',
+    submittedAt: resolvedAt,
+    reviewedAt: null,
+    reviewerRole: scope === 'sandbox' ? 'support lead in your sandbox' : 'operator',
+    note: null,
+    edited: false,
+  };
+  traceStep(ticket, 'approval-pending', 'Resolution submitted to the approval queue by ' + agent.name + '. It is not shared learning yet: a human must approve, edit and approve, or reject it first.');
+  const packet = await storeDecisionPacket(ticket, ticket.resolution, scope, ticket.conversationId || null);
+  ticket.resolution.artifactHash = packet.contentHash;
+  ticket.resolution.artifactFilename = packet.filename;
+  traceStep(ticket, 'decision-packet-stored', 'Decision packet stored as a Meko artifact with the pending approval state. Open it to read the whole ticket, matches considered, draft, trace, and verification back as one file.', packet.contentHash);
   await ticketStore().saveTicket(ticket);
-  if (scope === 'hosted') invalidateMemoriesCache();
+  const sessions = scopedSessions(await ticketStore().readSessions(), scope, context);
+  return { ticket: publicTicket(ticket), metrics: computeMetrics(sessions) };
+}
+
+async function handleApproval(id, body, context, req) {
+  const existing = await ticketStore().getTicket(id);
+  if (!existing) throw httpError(404, 'NOT_FOUND', 'No ticket with id ' + id + ' exists.', 'Go back to the queue and pick a ticket from the list.');
+  const scope = ticketScope(existing);
+  let ticket;
+  if (scope === 'hosted') {
+    requireOperator(req, 'Reviewing hosted approval');
+    ticket = existing;
+  } else {
+    ticket = await getAccessibleTicket(id, context, req, true);
+  }
+  if (!body || !['approve', 'edit-approve', 'reject'].includes(body.action)) {
+    throw httpError(400, 'BAD_ACTION', 'Approval action must be approve, edit-approve, or reject.', 'Pick one of the three review actions.');
+  }
+  checkLength(body.note, 'note');
+  if (ticket.status !== 'resolved' || !ticket.resolution) {
+    throw httpError(400, 'NOT_RESOLVED', 'Only a resolved ticket can be reviewed.', 'Resolve the ticket first; it then enters the approval queue.');
+  }
+  if (!ticket.approval) {
+    throw httpError(409, 'LEGACY_APPROVED', 'This hosted resolution predates the approval queue and already stands as approved evidence.', 'No review action is needed.');
+  }
+  if (ticket.approval.status === 'approved' && body.action !== 'reject') {
+    const sessions = scopedSessions(await ticketStore().readSessions(), scope, context);
+    return { ticket: publicTicket(ticket), metrics: computeMetrics(sessions), alreadyApproved: true };
+  }
+  if (ticket.approval.status !== 'pending') {
+    throw httpError(409, 'APPROVAL_CLOSED', 'This approval is already ' + ticket.approval.status + '.', 'The review decision is final for this resolution.');
+  }
+  const reviewedAt = nowIso();
+  const reviewerRole = scope === 'sandbox' ? 'support lead in your sandbox' : 'operator';
+  if (body.action === 'reject') {
+    ticket.approval = { ...ticket.approval, status: 'rejected', reviewedAt, reviewerRole, note: optionalString(body, 'note', '') || null };
+    traceStep(ticket, 'approval-rejected', 'Human review rejected this fix as shared learning. The customer resolution stands, but the fix will not be searchable, will not move metrics, and will not enter shared memory.');
+    const packet = await storeDecisionPacket(ticket, ticket.resolution, scope, ticket.conversationId || null);
+    ticket.resolution.artifactHash = packet.contentHash;
+    ticket.resolution.artifactFilename = packet.filename;
+    await ticketStore().saveTicket(ticket);
+    const sessions = scopedSessions(await ticketStore().readSessions(), scope, context);
+    return { ticket: publicTicket(ticket), metrics: computeMetrics(sessions) };
+  }
+  let edited = false;
+  if (body.action === 'edit-approve') {
+    requireFields(body, ['fix']);
+    checkLength(body.fix, 'fix');
+    checkLength(body.diagnosis, 'diagnosis');
+    checkLength(body.verification, 'verification');
+    checkLength(body.outcome, 'outcome');
+    const next = {
+      fix: body.fix.trim(),
+      diagnosis: optionalString(body, 'diagnosis', ticket.resolution.diagnosis || ''),
+      verification: optionalString(body, 'verification', ticket.resolution.verification || ''),
+      outcome: optionalString(body, 'outcome', ticket.resolution.outcome || 'Resolved.'),
+    };
+    edited = next.fix !== ticket.resolution.fix || next.diagnosis !== (ticket.resolution.diagnosis || '')
+      || next.verification !== (ticket.resolution.verification || '') || next.outcome !== ticket.resolution.outcome;
+    Object.assign(ticket.resolution, next);
+  }
+  ticket.approval = { ...ticket.approval, status: 'approved', reviewedAt, reviewerRole, note: optionalString(body, 'note', '') || null, edited };
+  traceStep(ticket, edited ? 'approval-edited' : 'approval-approved', edited
+    ? 'Human review edited the resolution and approved it as shared learning. Only the edited fix below is searchable.'
+    : 'Human review approved this fix as shared learning. It is now searchable and counted in metrics.');
+  await finalizeApprovedResolution(ticket, context);
+  traceStep(ticket, 'resolution-stored', scope === 'sandbox'
+    ? 'Approved resolution stored in your sandbox session by ' + ticket.resolution.agentName + (ticket.resolution.fromMemory ? ' (solved from memory; ' + ticket.resolution.minutesSaved + ' min saved in sandbox).' : ' (solved fresh).') + ' Hosted evidence and shared memory were not changed.'
+    : 'Approved resolution stored in Meko as a new memory by ' + ticket.resolution.agentName + (ticket.resolution.fromMemory ? ' (solved from memory; ' + ticket.resolution.minutesSaved + ' min saved).' : ' (solved fresh).'),
+  ticket.resolution.memoryId || ticket.resolution.artifactHash);
+  await ticketStore().saveTicket(ticket);
   const sessions = scopedSessions(await ticketStore().readSessions(), scope, context);
   return { ticket: publicTicket(ticket), metrics: computeMetrics(sessions) };
 }
@@ -967,6 +1155,9 @@ async function handlePromoteEvidence(id, req) {
   if (ticketScope(ticket) === 'hosted') return { ticket: publicTicket(ticket), alreadyHosted: true };
   if (ticket.status !== 'resolved' || !ticket.resolution || !ticket.resolution.fix) {
     throw httpError(400, 'NOT_RESOLVED', 'Only a resolved sandbox ticket can become hosted evidence.', 'Resolve the sandbox ticket first, then promote it.');
+  }
+  if (!ticket.approval || ticket.approval.status !== 'approved') {
+    throw httpError(409, 'APPROVAL_REQUIRED', 'Only an approved sandbox resolution can become hosted evidence.', 'Approve the fix in the approval queue first.');
   }
   const conversationId = await housekeepingConversation();
   const resolution = { ...ticket.resolution };
@@ -1026,6 +1217,12 @@ async function handlePromoteEvidence(id, req) {
     appliedMemoryScore: resolution.appliedMemoryScore,
     appliedMemoryRankScore: resolution.appliedMemoryRankScore,
     appliedMemorySource: resolution.appliedMemorySource,
+    steps: (ticket.trace || []).length,
+    contextTokensRetrieved: ticket.searchMetrics ? ticket.searchMetrics.retrievedContextTokens : null,
+    queryContextTokens: ticket.searchMetrics ? ticket.searchMetrics.queryContextTokens : null,
+    consistencyScore: consistencyFor(ticket, resolution.fix),
+    approvalStatus: 'approved',
+    approvalEdited: Boolean(ticket.approval && ticket.approval.edited),
   });
   invalidateMemoriesCache();
   return { ticket: publicTicket(ticket), alreadyHosted: false };
@@ -1074,6 +1271,7 @@ async function handlePromote(id, req) {
   if (!ticket.resolution || !ticket.resolution.memoryId) {
     throw httpError(400, 'NOT_STORED', 'This ticket has no stored memory to promote yet.', 'Resolve the ticket first; the resolution is stored then.');
   }
+  if (ticket.approval && ticket.approval.status !== 'approved') throw httpError(409, 'APPROVAL_REQUIRED', 'Only an approved fix can be promoted to shared knowledge.', 'Approve the fix in the approval queue first.');
   if (ticket.promoted) throw httpError(400, 'ALREADY_PROMOTED', 'This memory is already promoted to shared knowledge.', 'It is listed under promoted memories.');
   const conversationId = await ensureConversation(ticket);
   await meko.promoteMemory([ticket.resolution.memoryId], conversationId);
@@ -1218,7 +1416,26 @@ async function handleMetrics(scope, context) {
         : { code: 'MEKO_ERROR', message: String(err.message || err), recovery: 'Check your connection and your Meko key, then try again.' };
     }
   }
-  return { ...metrics, scope: wantedScope, artifactPackets, learning, memories: wantedScope === 'hosted' ? mekoCounts : null, mekoError: wantedScope === 'hosted' ? mekoError : null };
+  const approval = {
+    pending: tickets.filter((t) => t.approval && t.approval.status === 'pending').length,
+    approved: tickets.filter((t) => t.approval && t.approval.status === 'approved').length,
+    rejected: tickets.filter((t) => t.approval && t.approval.status === 'rejected').length,
+    legacyApproved: tickets.filter((t) => t.status === 'resolved' && !t.approval).length,
+  };
+  return {
+    ...metrics,
+    scope: wantedScope,
+    artifactPackets,
+    learning,
+    approval,
+    comparison: computeComparison(sessions),
+    knowledge: {
+      productDocumentsInRepo: 4,
+      ingestion: 'Idempotent script: scripts/ingest-knowledge.js. Search labels product knowledge separately from verified fixes.',
+    },
+    memories: wantedScope === 'hosted' ? mekoCounts : null,
+    mekoError: wantedScope === 'hosted' ? mekoError : null,
+  };
 }
 
 async function handleSeedDemo(req) {
@@ -1309,6 +1526,7 @@ async function handleRequest(req, res) {
     if (req.method === 'POST' && parts[1] === 'tickets' && parts[3] === 'draft') return sendJson(res, 200, await handleDraft(parts[2], await readBody(req), context, req));
     if (req.method === 'POST' && parts[1] === 'tickets' && parts[3] === 'send-reply') return sendJson(res, 200, await withTicketAction(parts[2], 'send-reply', () => handleSendReply(parts[2], context, req)));
     if (req.method === 'POST' && parts[1] === 'tickets' && parts[3] === 'resolve') { const body = await readBody(req); return sendJson(res, 200, await withTicketAction(parts[2], 'resolve', () => handleResolve(parts[2], body, context, req))); }
+    if (req.method === 'POST' && parts[1] === 'tickets' && parts[3] === 'approval') { const body = await readBody(req); return sendJson(res, 200, await withTicketAction(parts[2], 'approval', () => handleApproval(parts[2], body, context, req))); }
     if (req.method === 'POST' && parts[1] === 'tickets' && parts[3] === 'promote') return sendJson(res, 200, await handlePromote(parts[2], req));
     if (req.method === 'POST' && parts[1] === 'tickets' && parts[3] === 'promote-evidence') return sendJson(res, 200, await handlePromoteEvidence(parts[2], req));
     if (req.method === 'GET' && parts[1] === 'artifacts' && parts[2]) return sendJson(res, 200, await handleGetArtifact(parts[2], context, req));

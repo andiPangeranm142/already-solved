@@ -38,7 +38,8 @@ function buildLearningSignals({ tickets = [], sessions = [] } = {}) {
 
   for (const ticket of Array.isArray(tickets) ? tickets : []) {
     if (!ticket || typeof ticket !== 'object') continue;
-    if (ticket.status === 'resolved' && ticket.appliedMemoryId) {
+    const approved = !ticket.approval || ticket.approval.status === 'approved';
+    if (approved && ticket.status === 'resolved' && ticket.appliedMemoryId) {
       signalFor(signals, ticket.appliedMemoryId).provenReuse += 1;
       if (ticket.id) countedReuseTickets.add(ticket.id);
     }

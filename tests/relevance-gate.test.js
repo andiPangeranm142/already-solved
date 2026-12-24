@@ -15,7 +15,7 @@ test('match confidence threshold is 0.5', () => {
 });
 
 test('weak-only matches say no match is strong enough and point to a fresh solve', () => {
-  assert.match(appJs, /No match is strong enough to apply/);
+  assert.match(appJs, /No verified fix is strong enough to apply/);
   assert.match(appJs, /Solve this ticket as a new issue/);
 });
 

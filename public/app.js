@@ -241,8 +241,8 @@ function renderTicketList() {
     return '<li><button type="button" class="ticket-row' + (t.id === state.selectedId ? ' is-selected' : '') + '" data-ticket-id="' + escapeHtml(t.id) + '">' +
       '<span class="ticket-row-title">' + escapeHtml(t.title) + '</span>' +
       '<span class="ticket-row-meta">' + escapeHtml(t.customer) + ' · ' + escapeHtml(t.channel) + ' · ' + escapeHtml(timeAgo(t.createdAt)) + '</span>' +
-      '<span class="ticket-row-status ' + (t.status === 'resolved' ? 'resolved' : 'open') + '">' + (t.status === 'resolved' ? 'Resolved' : 'Open') + (t.resolution && t.resolution.fromMemory ? ' · from memory' : '') + ' · ' + (t.scope === 'sandbox' ? 'Sandbox' : 'Hosted evidence') + '</span>' +
-      (failed ? '<span class="ticket-row-failed">Memory search needs a retry. Open the ticket and press Search memory.</span>' : '') +
+      '<span class="ticket-row-status ' + (t.status === 'resolved' ? 'resolved' : 'open') + '">' + (t.status === 'resolved' ? 'Resolved' : 'Open') + (t.resolution && t.resolution.fromMemory ? ' · from memory' : '') + (t.approval ? ' · approval ' + t.approval.status : '') + ' · ' + (t.scope === 'sandbox' ? 'Sandbox' : 'Hosted evidence') + '</span>' +
+      (failed ? '<span class="ticket-row-failed">Context search needs a retry. Open the ticket and press Search memory and knowledge.</span>' : '') +
       '</button></li>';
   }).join('');
 }
@@ -291,8 +291,8 @@ function renderTicketDetail() {
     : 'Hosted evidence. This real tester ticket is read-only in the public demo.';
   $('ticketScopeBanner').className = 'scope-banner ' + (t.scope === 'sandbox' ? 'sandbox' : 'hosted');
   $('resolveScopeNote').textContent = t.scope === 'sandbox'
-    ? 'Resolving in your sandbox stores a decision packet artifact in Meko and keeps the resolution in your session for your next sandbox ticket. Hosted evidence and shared memory stay unchanged.'
-    : 'Hosted resolutions store the full trace in Meko as a new memory plus a decision packet artifact, so the next matching ticket finds the fix and the whole evidence file.';
+    ? 'Resolving sends the fix to the approval queue. Only an approved fix becomes searchable shared learning in your sandbox. Hosted evidence and shared memory stay unchanged.'
+    : 'Hosted resolutions wait for operator approval before they enter shared memory. Hosted evidence here is read-only.';
   $('searchBtn').disabled = readOnly || t.status === 'resolved';
   $('sendReplyBtn').disabled = readOnly || t.status === 'resolved';
   $('saveDraftBtn').disabled = readOnly || t.status === 'resolved';
@@ -309,6 +309,7 @@ function renderTicketDetail() {
   }
   renderConflicts(t);
   renderMatches(t);
+  renderApproval(t);
   renderDraft(t);
   renderResolveForm(t);
   renderTrace(t);
@@ -388,7 +389,10 @@ async function dismissConflict(conflictId, button) {
 function learningBadges(m) {
   const learning = m.learning || {};
   const badges = [];
-  if (m.source === 'knowledge' || m.promoted) badges.push('<span class="learning-badge knowledge">Shared knowledge</span>');
+  if (m.source === 'knowledge-doc') badges.push('<span class="learning-badge knowledge">Product knowledge, not a verified fix</span>');
+  if (m.source === 'conversation') badges.push('<span class="learning-badge knowledge">Past conversation, not a verified fix</span>');
+  if (m.source === 'memory') badges.push('<span class="learning-badge">Verified stored fix</span>');
+  if (m.source === 'knowledge' || m.promoted) badges.push('<span class="learning-badge knowledge">Shared knowledge fix</span>');
   if (learning.provenReuse > 0) badges.push('<span class="learning-badge">Proven reuse ×' + learning.provenReuse + '</span>');
   if (learning.conflictKept > 0) badges.push('<span class="learning-badge">Kept in conflict ×' + learning.conflictKept + '</span>');
   if (learning.conflictSetAside > 0) badges.push('<span class="learning-badge warn">Set aside in conflict ×' + learning.conflictSetAside + '</span>');
@@ -411,20 +415,22 @@ function renderMatches(t) {
   if (!t.matches || t.matches.length === 0) {
     const searched = (t.trace || []).some((s) => s.step === 'memory-search');
     note.textContent = searched
-      ? 'Memory search ran and found no past fix for this ticket. Solve it fresh and store the result.'
-      : 'No past fix matches this ticket yet. Press “Search memory” to look, or solve it fresh and store the result.';
+      ? 'Context search ran across memory, product knowledge, and past conversations and found no verified past fix. Solve it fresh and send the fix to approval.'
+      : 'No past fix matches this ticket yet. Press “Search memory and knowledge” to look, or solve it fresh.';
     box.innerHTML = '<p class="matches-empty">' + (searched
-      ? 'No stored fix matches this ticket. Solve it fresh, and it will be stored for the next agent who meets it.'
-      : 'Search memory to look for a past fix, or solve this ticket fresh and store the result.') + '</p>';
+      ? 'No stored fix matches this ticket. Solve it fresh; after human approval it becomes shared learning for the next agent.'
+      : 'Search memory and knowledge to look for a past fix, or solve this ticket fresh.') + '</p>';
     return;
   }
-  const strong = t.matches.filter((m) => m.score !== null && m.score >= MATCH_CONFIDENCE_THRESHOLD);
-  const weak = t.matches.length - strong.length;
+  const verified = t.matches.filter((m) => m.canApply !== false);
+  const contextOnly = t.matches.length - verified.length;
+  const strong = verified.filter((m) => m.score !== null && m.score >= MATCH_CONFIDENCE_THRESHOLD);
+  const weak = verified.length - strong.length;
   note.textContent = strong.length === 0
-    ? 'No match is strong enough to apply. The closest past fixes are below the ' + MATCH_CONFIDENCE_THRESHOLD.toFixed(2) + ' confidence gate, so they are shown for reading only. Solve this ticket as a new issue and store the result.'
-    : strong.length + ' past fix' + (strong.length === 1 ? '' : 'es') + ' strong enough to apply' + (weak > 0 ? ', plus ' + weak + ' weak match' + (weak === 1 ? '' : 'es') + ' below the ' + MATCH_CONFIDENCE_THRESHOLD.toFixed(2) + ' confidence gate shown for reading only' : '') + '. Relevance shows the match; evidence rank adds only measured reuse and conflict outcomes.';
+    ? 'No verified fix is strong enough to apply. Weak fixes, product knowledge, and past conversations are reading context only. Solve this ticket as a new issue and send the fix to approval.'
+    : strong.length + ' past fix' + (strong.length === 1 ? '' : 'es') + ' strong enough to apply' + (weak > 0 ? ', plus ' + weak + ' weak match' + (weak === 1 ? '' : 'es') + ' below the ' + MATCH_CONFIDENCE_THRESHOLD.toFixed(2) + ' confidence gate shown for reading only' : '') + '. Relevance shows the match; evidence rank adds only measured reuse and conflict outcomes.' + (contextOnly > 0 ? ' ' + contextOnly + ' product knowledge or conversation passage' + (contextOnly === 1 ? '' : 's') + ' shown below as reading context, never as an applyable fix.' : '') + (t.searchMetrics ? ' Retrieved context is about ' + t.searchMetrics.retrievedContextTokens + ' estimated tokens.' : '');
   box.innerHTML = t.matches.map((m) => {
-    const isWeak = m.score === null || m.score < MATCH_CONFIDENCE_THRESHOLD;
+    const isWeak = m.canApply !== false && (m.score === null || m.score < MATCH_CONFIDENCE_THRESHOLD);
     const demo = m.metadata && m.metadata.demo;
     const applied = t.appliedMemoryId === m.memoryId;
     const storedBy = m.storedByAgent;
@@ -436,13 +442,13 @@ function renderMatches(t) {
       (storedBy ? '<p class="match-stored-by">Stored by ' + escapeHtml(storedBy.name) + (crossAgent ? ' <span class="cross-agent-badge">Cross-agent reuse</span>' : '') + '</p>' : '') +
       (crossAgent ? '<p class="match-cross-note">This fix was stored by another agent. Applying it reuses shared team memory.</p>' : '') +
       '<p class="match-fix">' + escapeHtml(m.trace.fix || m.text.slice(0, 280)) + '</p>' +
-      '<p class="match-meta">' + (m.source === 'sandbox' ? 'Sandbox resolution' : 'Memory') + ' <code>' + escapeHtml(m.memoryId) + '</code>' + (m.createdAt ? ' · stored ' + escapeHtml(formatTime(m.createdAt)) : '') + (m.artifactHash ? ' · decision packet <code>' + escapeHtml(m.artifactHash.slice(0, 12)) + '…</code>' : '') + '</p>' +
+      '<p class="match-meta">' + (m.source === 'sandbox' ? 'Approved sandbox resolution' : m.source === 'knowledge-doc' ? 'Product knowledge document' : m.source === 'conversation' ? 'Past conversation' : 'Memory') + ' <code>' + escapeHtml(m.memoryId) + '</code>' + (m.createdAt ? ' · stored ' + escapeHtml(formatTime(m.createdAt)) : '') + (m.artifactHash ? ' · decision packet <code>' + escapeHtml(m.artifactHash.slice(0, 12)) + '…</code>' : '') + '</p>' +
       (applied ? '<p class="match-applied">Applied to the draft reply.</p>' : '') +
       (isWeak && !applied && t.status !== 'resolved' && state.weakOverrideId === m.memoryId
         ? '<div class="weak-override" role="alert"><p><strong>Override a weak match?</strong> Relevance ' + (m.score === null ? 'n/a' : m.score.toFixed(2)) + ' is below the ' + MATCH_CONFIDENCE_THRESHOLD.toFixed(2) + ' gate. Only continue if the symptoms truly match. The override and its score will be recorded on the decision trace.</p><div class="match-actions"><button class="btn btn-primary btn-small" type="button" data-action="confirm-weak-override" data-memory-id="' + escapeHtml(m.memoryId) + '">Yes, apply this weak match</button><button class="btn btn-secondary btn-small" type="button" data-action="cancel-weak-override">Cancel</button></div></div>'
         : '<div class="match-actions">' +
-        ((t.status === 'resolved' || t.scope === 'hosted') ? '' : '<button class="btn ' + (isWeak && !applied ? 'btn-secondary' : 'btn-primary') + ' btn-small" type="button" data-action="' + (isWeak && !applied ? 'request-weak-override' : 'apply') + '" data-memory-id="' + escapeHtml(m.memoryId) + '"' + (applied ? ' disabled' : '') + '>' + (applied ? 'Fix applied' : (isWeak ? 'Apply anyway' : 'Apply this fix')) + '</button>') +
-        '<button class="btn btn-secondary btn-small" type="button" data-action="open-memory" data-memory-id="' + escapeHtml(m.memoryId) + '">Open trace</button>' +
+        ((t.status === 'resolved' || t.scope === 'hosted' || m.canApply === false) ? '' : '<button class="btn ' + (isWeak && !applied ? 'btn-secondary' : 'btn-primary') + ' btn-small" type="button" data-action="' + (isWeak && !applied ? 'request-weak-override' : 'apply') + '" data-memory-id="' + escapeHtml(m.memoryId) + '"' + (applied ? ' disabled' : '') + '>' + (applied ? 'Fix applied' : (isWeak ? 'Apply anyway' : 'Apply this fix')) + '</button>') +
+        '<button class="btn btn-secondary btn-small" type="button" data-action="open-memory" data-memory-id="' + escapeHtml(m.memoryId) + '">' + (m.canApply === false ? 'Read passage' : 'Open trace') + '</button>' +
         (m.artifactHash ? '<button class="btn btn-secondary btn-small" type="button" data-action="open-packet" data-artifact-hash="' + escapeHtml(m.artifactHash) + '">Open decision packet</button>' : '') +
       '</div>') +
       '</article>';
@@ -492,6 +498,10 @@ const TRACE_LABELS = {
   'memory-search': 'Memory search',
   'fix-applied': 'Fix applied',
   'weak-match-override': 'Weak match override',
+  'approval-pending': 'Approval queue',
+  'approval-approved': 'Human approved',
+  'approval-edited': 'Edited and approved',
+  'approval-rejected': 'Human rejected',
   'cross-agent-reuse': 'Fix reused across agents',
   'conflict-resolved': 'Conflict resolved',
   'conflict-dismissed': 'Conflict dismissed',
@@ -653,8 +663,8 @@ async function resolveTicket() {
       ? 'Resolved in your sandbox. Decision packet artifact ' + String(data.ticket.resolution.artifactHash || '').slice(0, 12) + '… stored in Meko. Hosted evidence unchanged.'
       : 'Resolution stored in Meko. Memory ' + (data.ticket.resolution.memoryId || '') + '. Decision packet artifact stored.';
     $('resolveNote').className = 'field-note ok';
-    showToast(data.ticket.scope === 'sandbox' ? 'Resolved in sandbox. Decision packet stored.' : 'Resolved and stored in memory.');
-    clearBusy('resolve', btn, 'Resolved and stored', true);
+    showToast('Resolved and sent to the approval queue. It is not shared learning yet.');
+    clearBusy('resolve', btn, 'Sent to approval', true);
   } catch (err) {
     $('resolveNote').textContent = err.message + ' ' + (err.recovery || '');
     $('resolveNote').className = 'field-note err';
@@ -787,6 +797,54 @@ async function toggleConversationLog() {
   }
 }
 
+function renderApproval(t) {
+  const panel = $('approvalPanel');
+  if (!t.approval) { panel.hidden = true; return; }
+  panel.hidden = false;
+  $('approvalStatus').textContent = t.approval.status;
+  $('approvalStatus').className = 'status-pill' + (t.approval.status === 'approved' ? ' resolved' : '');
+  const actions = $('approvalActions');
+  if (t.approval.status === 'pending' && t.scope === 'sandbox') {
+    actions.hidden = false;
+    $('approvalNote').textContent = 'This fix is waiting for human review. It is not searchable shared learning and does not move metrics yet. Review it as the support lead for your sandbox.';
+    if (document.activeElement !== $('approvalFix')) $('approvalFix').value = t.resolution ? t.resolution.fix : '';
+  } else {
+    actions.hidden = true;
+    $('approvalNote').textContent = t.approval.status === 'approved'
+      ? 'Approved by ' + (t.approval.reviewerRole || 'a human reviewer') + (t.approval.edited ? ' after an edit' : '') + '. This fix is searchable shared learning and counted in metrics.'
+      : t.approval.status === 'rejected'
+        ? 'Rejected in human review. The customer resolution stands, but this fix is not searchable and never moved metrics.'
+        : 'Waiting for operator approval. Hosted approval is operator-only and read-only here.';
+  }
+}
+
+async function reviewApproval(action) {
+  const t = state.selectedTicket;
+  if (!t) return;
+  const body = { action, note: $('approvalNoteInput').value.trim() };
+  if (action === 'edit-approve') {
+    body.fix = $('approvalFix').value.trim();
+    body.diagnosis = t.resolution ? t.resolution.diagnosis : '';
+    body.verification = t.resolution ? t.resolution.verification : '';
+    body.outcome = t.resolution ? t.resolution.outcome : 'Resolved.';
+    if (!body.fix) { showToast('Add the edited fix before approving.'); return; }
+  }
+  for (const id of ['approveBtn', 'editApproveBtn', 'rejectBtn']) $(id).disabled = true;
+  try {
+    const data = await api('/api/tickets/' + encodeURIComponent(t.id) + '/approval', { method: 'POST', body: JSON.stringify(body) });
+    state.selectedTicket = data.ticket;
+    state.memoriesDirty = true;
+    renderTicketDetail();
+    await loadTickets();
+    await loadMetrics();
+    showToast(action === 'reject' ? 'Fix rejected. It will not become shared learning.' : 'Fix approved. It is now searchable shared learning.');
+  } catch (err) {
+    showToast('Review failed. ' + err.message + ' ' + (err.recovery || ''));
+  } finally {
+    for (const id of ['approveBtn', 'editApproveBtn', 'rejectBtn']) $(id).disabled = false;
+  }
+}
+
 // --- Dashboard ----------------------------------------------------------------
 
 async function loadMetrics() {
@@ -799,6 +857,7 @@ async function loadMetrics() {
     state.sandboxMetrics = sandbox;
     renderMetrics(data);
     renderSandboxMetrics(sandbox);
+    renderComparison(data, sandbox);
     const total = data.memories ? data.memories.totalMemories : null;
     $('memoryCount').textContent = total === null ? '- memories' : total + (total === 1 ? ' memory' : ' memories');
   } catch (err) {
@@ -818,6 +877,25 @@ function renderSandboxMetrics(data) {
   $('sandboxMetricsNote').textContent = data.totalResolved === 0
     ? 'No sandbox resolutions yet. Resolve a sandbox ticket and its decision packet count will appear here, while hosted proof stays exactly as it was.'
     : 'Sandbox numbers are yours alone: ' + data.memoryResolved + ' of ' + data.totalResolved + ' sandbox tickets solved from memory, ' + data.minutesSaved + ' minutes saved in sandbox. Hosted proof above did not move.';
+}
+
+function renderComparison(data, sandbox) {
+  const rows = [];
+  const fmt = (v, suffix) => v === null || v === undefined ? 'n/a' : String(v) + (suffix || '');
+  const group = (label, g) => {
+    if (!g) return;
+    rows.push('<div class="metric-row"><span class="metric-name">' + label + ' count</span><span class="metric-value">' + g.count + '</span></div>');
+    rows.push('<div class="metric-row"><span class="metric-name">' + label + ' average handle</span><span class="metric-value">' + fmt(g.avgHandleMinutes, ' min') + '</span></div>');
+    rows.push('<div class="metric-row"><span class="metric-name">' + label + ' average recorded steps</span><span class="metric-value">' + fmt(g.avgSteps) + ' (' + g.stepsMeasured + ' measured)</span></div>');
+    rows.push('<div class="metric-row"><span class="metric-name">' + label + ' average retrieved context tokens</span><span class="metric-value">' + fmt(g.avgContextTokens) + ' (' + g.contextTokensMeasured + ' measured)</span></div>');
+    rows.push('<div class="metric-row"><span class="metric-name">' + label + ' answer consistency</span><span class="metric-value">' + fmt(g.avgConsistency) + ' (' + g.consistencyMeasured + ' measured)</span></div>');
+  };
+  if (data && data.comparison) { group('Hosted first-time', data.comparison.firstTime); group('Hosted repeat', data.comparison.repeat); }
+  if (sandbox && sandbox.comparison) { group('Your sandbox first-time', sandbox.comparison.firstTime); group('Your sandbox repeat', sandbox.comparison.repeat); }
+  $('comparisonRows').innerHTML = rows.join('');
+  const a = sandbox && sandbox.approval ? sandbox.approval : null;
+  $('approvalQueueNote').textContent = a ? 'Your sandbox approval queue: ' + a.pending + ' pending, ' + a.approved + ' approved, ' + a.rejected + ' rejected. Only approved fixes are searchable or counted.' : '';
+  $('knowledgeNote').textContent = data && data.knowledge ? 'Product knowledge: ' + data.knowledge.productDocumentsInRepo + ' runbook documents in the repo. ' + data.knowledge.ingestion + ' Passages are labelled in search and cannot be applied as verified fixes.' : '';
 }
 
 function renderMetrics(data) {
@@ -1072,6 +1150,9 @@ $('searchBtn').addEventListener('click', runSearch);
 $('saveDraftBtn').addEventListener('click', saveDraft);
 $('sendReplyBtn').addEventListener('click', sendReply);
 $('resolveBtn').addEventListener('click', resolveTicket);
+$('approveBtn').addEventListener('click', () => reviewApproval('approve'));
+$('editApproveBtn').addEventListener('click', () => reviewApproval('edit-approve'));
+$('rejectBtn').addEventListener('click', () => reviewApproval('reject'));
 $('conversationBtn').addEventListener('click', toggleConversationLog);
 $('refreshMemoriesBtn').addEventListener('click', () => loadMemories(true));
 $('closeMemoryBtn').addEventListener('click', () => closeDialog('memoryDialog'));

@@ -30,9 +30,13 @@ function buildDecisionPacket({ ticket, resolution, scope, storedAt, sourcePacket
       evidenceRank: typeof m.rankScore === 'number' ? m.rankScore : null,
       source: m.source || 'memory',
       weak: !(typeof m.score === 'number' && m.score >= 0.5),
+      verifiedFix: m.verifiedFix !== false,
+      canApply: m.canApply !== false,
       artifactHash: m.artifactHash || (m.metadata && m.metadata.artifactHash) || null,
     })),
     appliedMemoryId: ticket.appliedMemoryId || null,
+    approval: ticket.approval || null,
+    searchMetrics: ticket.searchMetrics || null,
     draftReply: ticket.draftReply || null,
     replySent: Boolean(ticket.replySent),
     resolution: {

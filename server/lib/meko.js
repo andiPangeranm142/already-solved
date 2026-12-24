@@ -120,6 +120,56 @@ function normalizeMemory(raw) {
   };
 }
 
+function scoreOf(raw) {
+  for (const key of ['score', 'relevance', 'similarity', 'raw_similarity_score']) {
+    if (typeof raw[key] === 'number' && Number.isFinite(raw[key])) return raw[key];
+  }
+  return null;
+}
+
+function normalizeKnowledgeHit(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const text = raw.chunk_text || raw.text || raw.content || raw.memory || raw.data || '';
+  if (!text) return null;
+  return {
+    id: raw.document_id || raw.id || raw.chunk_id || null,
+    documentId: raw.document_id || null,
+    title: raw.title || raw.filename || raw.file_name || raw.source || 'Product knowledge',
+    text: String(text),
+    score: scoreOf(raw),
+    metadata: parseMetadata(raw.metadata),
+    createdAt: raw.created_at || raw.createdAt || null,
+  };
+}
+
+function normalizeConversationHit(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const text = raw.text || raw.summary || raw.content || [raw.input, raw.output].filter(Boolean).join('\n') || '';
+  if (!text) return null;
+  return {
+    id: raw.conversation_id || raw.id || raw.message_id || null,
+    title: raw.title || 'Past conversation',
+    text: String(text),
+    score: scoreOf(raw),
+    metadata: parseMetadata(raw.metadata),
+    createdAt: raw.created_at || raw.createdAt || null,
+  };
+}
+
+function bucketRows(parsed, names) {
+  if (!parsed || typeof parsed !== 'object') return [];
+  const roots = [parsed, parsed.results, parsed.buckets, parsed.sources].filter((x) => x && typeof x === 'object');
+  for (const root of roots) {
+    for (const name of names) {
+      const value = root[name];
+      if (Array.isArray(value)) return value;
+      if (value && Array.isArray(value.results)) return value.results;
+      if (value && Array.isArray(value.items)) return value.items;
+    }
+  }
+  return [];
+}
+
 function createMekoClient(options) {
   const apiKey = options.apiKey || '';
   const endpoint = options.endpoint || DEFAULT_ENDPOINT;
@@ -495,6 +545,85 @@ function createMekoClient(options) {
       };
     },
 
+    // One retrieval across memory, knowledge base, and past
+    // conversations. Buckets stay labelled by source so product
+    // documents are never mistaken for verified fixes.
+    async contextSearch({ query, conversationId, limit }) {
+      const { parsed } = await callTool('context_search', withDatapack({
+        query,
+        conversation_id: conversationId,
+        agent_id: agentId,
+        limit: limit || 8,
+        force_source: 'auto',
+      }));
+      return {
+        memory: bucketRows(parsed, ['memory', 'memories']).map(normalizeMemory).filter(Boolean),
+        knowledge: bucketRows(parsed, ['knowledge_base', 'knowledgebase', 'knowledge']).map(normalizeKnowledgeHit).filter(Boolean),
+        conversations: bucketRows(parsed, ['conversation', 'conversations']).map(normalizeConversationHit).filter(Boolean),
+        matchQuality: parsed && (parsed.match_quality || parsed.matchQuality) || null,
+        agentHint: parsed && (parsed.agent_hint || parsed.agentHint) || null,
+        raw: parsed,
+      };
+    },
+
+    async searchKnowledge({ query, conversationId, limit }) {
+      const { parsed } = await callTool('knowledgebase_search', withDatapack({
+        query,
+        conversation_id: conversationId,
+        agent_id: agentId,
+        limit: limit || 8,
+      }));
+      const rows = Array.isArray(parsed?.results) ? parsed.results
+        : Array.isArray(parsed?.knowledge_base) ? parsed.knowledge_base
+        : Array.isArray(parsed) ? parsed : bucketRows(parsed, ['knowledge_base', 'knowledgebase', 'knowledge']);
+      return { results: rows.map(normalizeKnowledgeHit).filter(Boolean), raw: parsed };
+    },
+
+    // Knowledge ingestion is content-addressed: identical bytes return
+    // already_uploaded and create no copy. The presigned URL accepts
+    // exactly the declared size and SHA-256 for five minutes.
+    async uploadKnowledgeDocument({ filename, content, conversationId }) {
+      const bytes = Buffer.isBuffer(content) ? content : Buffer.from(String(content), 'utf8');
+      const crypto = require('crypto');
+      const contentHash = crypto.createHash('sha256').update(bytes).digest('hex');
+      const { parsed } = await callTool('knowledgebase_upload_document', withDatapack({
+        filename,
+        size: bytes.length,
+        content_hash: contentHash,
+        content_head_base64: bytes.subarray(0, 3072).toString('base64'),
+        conversation_id: conversationId,
+        datapack_id: datapackId || undefined,
+      }));
+      if (parsed && (parsed.already_uploaded || parsed.alreadyUploaded)) {
+        return { filename, contentHash, sizeBytes: bytes.length, alreadyUploaded: true, documentKey: parsed.key || parsed.document_key || null, state: 'completed' };
+      }
+      const uploadUrl = parsed && (parsed.upload_url || parsed.url || parsed.presigned_url || parsed.put_url);
+      if (!uploadUrl) throw new MekoError('MEKO_ERROR', 'Meko returned no knowledge upload URL.', 'Check the document type and size, then try ingestion again.');
+      const res = await fetch(uploadUrl, { method: parsed.method || 'POST', body: bytes, headers: parsed.headers || {} });
+      if (!res.ok) throw new MekoError('MEKO_ERROR', 'Knowledge upload failed with HTTP ' + res.status + '.', 'Request a fresh upload URL and try ingestion again.', res.status);
+      return {
+        filename,
+        contentHash,
+        sizeBytes: bytes.length,
+        alreadyUploaded: false,
+        documentKey: parsed.key || parsed.document_key || parsed.document_id || null,
+        state: 'indexing',
+      };
+    },
+
+    async knowledgeDocumentStatus({ documentKey, conversationId }) {
+      const { parsed } = await callTool('knowledgebase_document_status', withDatapack({
+        document_key: documentKey,
+        conversation_id: conversationId,
+        datapack_id: datapackId || undefined,
+      }));
+      return {
+        state: parsed && (parsed.state || parsed.status) || null,
+        message: parsed && parsed.message || null,
+        raw: parsed,
+      };
+    },
+
     async trackTokenUsage({ conversationId, name, inputTokens, outputTokens, model }) {
       // track_token_usage REQUIRES `name` and rejects `agent_id`.
       const { parsed } = await callTool('track_token_usage', withDatapack({
@@ -509,4 +638,4 @@ function createMekoClient(options) {
   };
 }
 
-module.exports = { createMekoClient, MekoError, parseSse, extractText, normalizeMemory, isResolutionMemory, DEFAULT_ENDPOINT, DEFAULT_AGENT_ID };
+module.exports = { createMekoClient, MekoError, parseSse, extractText, normalizeMemory, normalizeKnowledgeHit, normalizeConversationHit, isResolutionMemory, DEFAULT_ENDPOINT, DEFAULT_AGENT_ID };

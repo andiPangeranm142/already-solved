@@ -180,7 +180,8 @@ async function createAndResolveTicket(base, title, promoteEvidence) {
     method: 'POST',
     body: JSON.stringify({ fix: 'Cleaned the pickup rollers and replaced the worn feed tire.' }),
   });
-  if (!promoteEvidence) return resolved.ticket;
+  const approved = await api(base, '/api/tickets/' + ticket.id + '/approval', { method: 'POST', body: JSON.stringify({ action: 'approve' }) });
+  if (!promoteEvidence) return approved.ticket;
   const evidence = await api(base, '/api/tickets/' + ticket.id + '/promote-evidence', {
     method: 'POST', body: '{}', headers: { 'x-operator-token': 'test-operator-token' },
   });

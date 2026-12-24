@@ -64,4 +64,45 @@ function computeMetrics(entries, baselineMinutes) {
   };
 }
 
-module.exports = { BASELINE_HANDLE_MINUTES, minutesSavedForTicket, handleMinutesBetween, computeMetrics };
+// Context tokens are estimated from retrieved text at four characters
+// per token. The desk makes no LLM call, so this is never presented as
+// model usage. It measures how much context a search put in front of
+// the agent, which is the quantity memory reuse is meant to shrink.
+function estimateContextTokens(text) {
+  const value = typeof text === 'string' ? text : '';
+  return value ? Math.ceil(value.length / 4) : 0;
+}
+
+function average(values) {
+  const nums = values.filter((v) => typeof v === 'number' && Number.isFinite(v));
+  if (!nums.length) return null;
+  return Math.round((nums.reduce((a, b) => a + b, 0) / nums.length) * 100) / 100;
+}
+
+function groupStats(entries) {
+  const log = Array.isArray(entries) ? entries : [];
+  return {
+    count: log.length,
+    avgHandleMinutes: average(log.map((e) => e && e.handleMinutes)),
+    avgSteps: average(log.map((e) => e && e.steps)),
+    stepsMeasured: log.filter((e) => e && typeof e.steps === 'number').length,
+    avgContextTokens: average(log.map((e) => e && e.contextTokensRetrieved)),
+    contextTokensMeasured: log.filter((e) => e && typeof e.contextTokensRetrieved === 'number').length,
+    avgConsistency: average(log.map((e) => e && e.consistencyScore)),
+    consistencyMeasured: log.filter((e) => e && typeof e.consistencyScore === 'number').length,
+  };
+}
+
+// First-time means solved fresh. Repeat means solved from an approved
+// stored fix. Legacy sessions without steps, token, or consistency
+// fields stay unmeasured instead of receiving invented values.
+function computeComparison(entries) {
+  const log = Array.isArray(entries) ? entries : [];
+  return {
+    firstTime: groupStats(log.filter((e) => e && e.fromMemory !== true)),
+    repeat: groupStats(log.filter((e) => e && e.fromMemory === true)),
+    method: 'Steps count recorded decision trace steps. Context tokens are estimated from retrieved text at four characters per token. Consistency is token Dice similarity between the applied fix and the approved resolution fix.',
+  };
+}
+
+module.exports = { BASELINE_HANDLE_MINUTES, minutesSavedForTicket, handleMinutesBetween, computeMetrics, estimateContextTokens, computeComparison };

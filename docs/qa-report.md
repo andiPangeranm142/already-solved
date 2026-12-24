@@ -1,7 +1,7 @@
 # QA report, already-solved, recorded run (polish and freeze)
 
 
-> Current status note: this is a dated QA record. Current proof is in README Verified numbers: npm test 93 pass, 0 fail, 1 skip, and Playwright mock QA 80/80, including sandbox isolation and decision packet read-back. Hosted state now includes three genuine tester resolutions from one tester beside the 12 demo seeds: 3 resolved, 1 from memory, 2 fresh, 33% reuse, 6.8 minutes saved.
+> Current status note: this is a dated QA record. Current proof is in README Verified numbers: npm test 98 pass, 0 fail, 1 skip, and Playwright mock QA 85/85, including sandbox isolation and decision packet read-back. Hosted state now includes three genuine tester resolutions from one tester beside the 12 demo seeds: 3 resolved, 1 from memory, 2 fresh, 33% reuse, 6.8 minutes saved.
 **Date:** 29 Nov 2026
 **Repo:** https://github.com/andiPangeranm142/already-solved
 **Scope:** repair round 1 of 2. An independent reviewer returned verdict FIX with 7 findings (F1-F7) on the recorded run build (HEAD `208bdb3`). All 7 are fixed below and the whole product was retested from the start, `npm test`, a live happy-path re-verification, and the Playwright end-to-end run, not only the changed parts.
@@ -146,3 +146,5 @@ Screenshots (fresh, `qa/screenshots/`): `desktop-ticket.png`, `desktop-dashboard
 
 - No Indonesian anywhere in the project. No API key in any file (the only `mko_tkn` hit is the documented grep pattern in README.md). `data/` and `.env` never created in the repo. No second copy of the key was made.
 - recorded run commit: see `git log` (pushed to `main` on https://github.com/andiPangeranm142/already-solved; no force-push).
+
+Current package note: resolve now enters a human approval queue. Only approved fixes become searchable shared learning or move metrics; edit and approve and reject are recorded on the trace. Search runs one labelled context search across memory, product knowledge, and past conversations. Four product runbooks ingest idempotently into Meko knowledge; passages are reading context and cannot be applied as verified fixes. The dashboard compares first-time and repeat resolutions by handle time, recorded steps, estimated retrieved context tokens, and answer consistency, with legacy hosted rows showing n/a where fields were never recorded. Current proof is npm test 98 pass, 1 skip, and Playwright mock QA 85/85. The published video predates this package and must be rerendered before publish.

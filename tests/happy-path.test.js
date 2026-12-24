@@ -257,6 +257,10 @@ test('happy path against mock Meko: intake to stored resolution', async (t) => {
   assert.equal(resolved.ticket.resolution.memoryId, null, 'sandbox resolution stays out of shared memory');
   assert.match(resolved.ticket.resolution.artifactHash, /^[a-f0-9]{64}$/, 'decision packet artifact stored');
   assert.equal(resolved.ticket.resolution.fromMemory, true);
+  assert.equal(resolved.ticket.approval.status, 'pending');
+  const approved = await api(base, '/api/tickets/' + ticket.id + '/approval', { method: 'POST', body: JSON.stringify({ action: 'approve' }) });
+  assert.equal(approved.ticket.approval.status, 'approved');
+  resolved.ticket = approved.ticket;
   const hostedMetrics = await api(base, '/api/metrics?scope=hosted');
   assert.equal(hostedMetrics.totalResolved, 0, 'sandbox resolve does not move hosted metrics');
   const metrics1 = await api(base, '/api/metrics?scope=sandbox');
@@ -303,6 +307,7 @@ test('happy path against mock Meko: intake to stored resolution', async (t) => {
     method: 'POST',
     body: JSON.stringify({ fix: 'Cleaned the pickup rollers.', diagnosis: 'Worn rollers.', verification: 'Printed 20 pages without a jam.', outcome: 'Resolved.' }),
   });
+  await api(base, '/api/tickets/' + fresh.ticket.id + '/approval', { method: 'POST', body: JSON.stringify({ action: 'approve' }) });
   const metrics2 = await api(base, '/api/metrics?scope=sandbox');
   assert.equal(metrics2.totalResolved, 1, 'promoted ticket left sandbox metrics');
   assert.equal(metrics2.memoryResolved, 0);

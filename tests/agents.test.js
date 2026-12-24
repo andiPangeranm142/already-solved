@@ -239,7 +239,9 @@ test('cross-agent reuse: Raka stores, Maya finds, applies, and stores as Maya', 
   assert.equal(resolvedA.ticket.status, 'resolved');
   assert.equal(resolvedA.ticket.resolution.agentId, 'raka');
   assert.equal(resolvedA.ticket.resolution.agentName, 'Raka');
-  assert.match(resolvedA.ticket.trace.find((step) => step.step === 'resolution-stored').detail, /by Raka/);
+  assert.equal(resolvedA.ticket.approval.status, 'pending');
+  const approvedA = await api(base, '/api/tickets/' + ticketA.id + '/approval', { method: 'POST', body: JSON.stringify({ action: 'approve' }) });
+  assert.match(approvedA.ticket.trace.find((step) => step.step === 'resolution-stored').detail, /by Raka/);
   const memoryIdA = 'sandbox:' + ticketA.id;
   assert.equal(resolvedA.ticket.resolution.memoryId, null, 'sandbox resolve does not write shared memory');
   assert.match(resolvedA.ticket.resolution.artifactHash, /^[a-f0-9]{64}$/, 'sandbox resolve stores a decision packet artifact');
