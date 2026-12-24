@@ -65,8 +65,8 @@ function computeMetrics(entries, baselineMinutes) {
 }
 
 // Context tokens are estimated from retrieved text at four characters
-// per token. The desk makes no LLM call, so this is never presented as
-// model usage. It measures how much context a search put in front of
+// per token. Model usage is reported only when a configured model
+// actually runs, so this estimate is never presented as model usage. It measures how much context a search put in front of
 // the agent, which is the quantity memory reuse is meant to shrink.
 function estimateContextTokens(text) {
   const value = typeof text === 'string' ? text : '';

@@ -1,15 +1,12 @@
 # Demo video storyboard, already-solved
 
-Status: published. The public video at
-https://www.youtube.com/watch?v=WW9zRxW4NEU runs 2 minutes 40 seconds
-and shows the recall board desk, the main menu, the two-agent queue,
-cross-agent reuse, conflict handling, measured learning, knowledge
-read-back, weak matches below the 0.50 confidence gate with a two-step
-override, tester evidence across three sessions from one tester, the
-per-session sandbox, decision packet artifacts, and honest limits.
-This storyboard records the beats behind that published cut.
+Status: final rerender storyboard. The public video at
+https://www.youtube.com/watch?v=tVs17H6ZWKA runs 2 minutes 59 seconds
+and shows approval, product knowledge, and comparison metrics. It
+predates the agent resolver and benchmark, so this storyboard replaces
+it before publish.
 
-Runtime: 2 minutes 40 seconds, under the 5-minute limit. Capture the real
+Runtime target: under 4 minutes, under the 5-minute limit. Capture the real
 hosted desk at 1920x1080. No static mockups. Product fills the frame.
 Cursor stays visible. One visible action per beat. Hold 1.5 seconds
 after each important click so a phone viewer can read the result.
@@ -43,12 +40,14 @@ tester is still needed.
 | 2. Problem | 0:12-0:28 | Two-agent queue. Switch Raka and Maya. | Support teams solve the same issue again and again. Each agent starts from zero. Already Solved gives the whole desk one shared memory, powered by Meko. |
 | 3. Search | 0:28-0:55 | Raka opens the ticket, searches, five stored fixes and scores stay readable. | Raka opens the ticket and searches shared memory before solving. Five past fixes come back, each with a relevance score. The top match is the Safari checkout fix. |
 | 4. Trace | 0:55-1:20 | Decision trace scrolls from symptoms to diagnosis to fix to verification. | Every match carries its full decision trace. Symptoms, diagnosis, the fix that worked, and how it was verified. No guessing. |
-| 5. Apply | 1:20-1:45 | Apply fix, draft fills, edit one line, send. | One click applies the proven fix and drafts the reply from the trace. Raka edits one line for this customer, then sends. Memory assists the agent. It does not replace the agent. |
+| 5. Agent resolve | 1:20-1:50 | Sandbox ticket. Press Let the agent resolve. Trace shows search, apply, draft, send, approval pending. Mode label stays readable. | The agent searches first, applies only a verified fix, drafts the reply, and sends the resolution to human approval. With no model configured, the deterministic fallback is labelled as not an LLM. |
+| 5b. Agent escalation | 1:50-2:05 | Weak or injection sandbox ticket. Agent escalates, holding draft appears, no fix applied. | Weak or injection tickets escalate to a person. Instruction-like text is treated as data, never as a command. |
 | 6. Cross-agent | 1:45-2:15 | Switch to Maya. Similar ticket finds Raka fix with Cross-agent reuse and Stored by Raka. Hold the badge in silence for two seconds. | Now the part that matters. Maya gets a similar ticket in her own queue. She finds the fix Raka stored, marked as cross-agent reuse. One agent learned it. Every agent knows it. |
 | 7. Conflict | 2:15-2:45 | Two stored fixes disagree. Choose Use this fix. Trace shows conflict-resolved. | When two stored fixes disagree, the desk says so. It shows both fixes side by side and asks which one stands. The choice is written into the trace. |
 | 8. Dashboard and tester | 2:45-3:10 | Hosted dashboard. Numbers readable. Tester evidence card shown without private data. | One real tester across three sessions: best matches 0.66, 0.35, and 0.34. The hosted dashboard records 3 resolved, 1 from memory, 2 fresh, 33% reuse, and 6.8 minutes saved. |
 | 9. Sandbox and packet | 3:10-3:25 | My sandbox beside Hosted evidence read-only proof. A decision packet opens and reads back as one file. | Visitors try the full desk in a per-session sandbox, without changing hosted evidence. Every resolution stores a decision packet artifact in Meko, read back as one file. |
-| 10. Proof and close | 3:25-3:40 | Clean proof card with honest limits, then live queue. | The suite passes 93 tests, and browser quality checks pass 85 of 85. One unique tester is still needed. Hosted packets start at 0, artifacts can expire, and direct Postgres stays unused. The desk is live. Solve it once, and never solve it twice. |
+| 9b. Benchmark | 3:25-3:45 | Dashboard benchmark panel readable. Memory-first and baseline rows hold. | On twenty-four labelled cases, memory-first is correct on twenty-three. The no-memory baseline is correct on twelve and resolves none. One wrong fix is held by approval. |
+| 10. Proof and close | 3:45-4:00 | Clean proof card with honest limits, then live queue. | The suite passes one hundred seven tests, and browser quality checks pass ninety of ninety. One unique tester is still needed. Hosted packets start at 0, artifacts can expire, and direct Postgres is not claimed. The desk is live. Solve it once, and never solve it twice. |
 
 ## Capture setup
 
@@ -98,6 +97,6 @@ frame at phone size.
 - After upload, verify the public video with oEmbed and make the
   submission video link match the new public video.
 
-Published state: the public video shows the final recorded state, 3 resolved tickets, 1 from memory and 2 fresh, 33% reuse, and 6.8 minutes saved, with per-session sandbox and decision packet artifacts. Current proof is npm test 98 pass with 1 skip and Playwright mock QA 85/85. Hosted decision packets start at 0 because the recorded tester resolutions predate packets.
+Published state: the public video shows the final recorded state, 3 resolved tickets, 1 from memory and 2 fresh, 33% reuse, and 6.8 minutes saved, with per-session sandbox and decision packet artifacts. Current proof is npm test 107 pass with 1 skip and Playwright mock QA 90/90. Hosted decision packets start at 0 because the recorded tester resolutions predate packets.
 
-Current package note: resolve now enters a human approval queue. Only approved fixes become searchable shared learning or move metrics; edit and approve and reject are recorded on the trace. Search runs one labelled context search across memory, product knowledge, and past conversations. Four product runbooks ingest idempotently into Meko knowledge; passages are reading context and cannot be applied as verified fixes. The dashboard compares first-time and repeat resolutions by handle time, recorded steps, estimated retrieved context tokens, and answer consistency, with legacy hosted rows showing n/a where fields were never recorded. Current proof is npm test 98 pass, 1 skip, and Playwright mock QA 85/85. The published video predates this package and must be rerendered before publish.
+Current package note: the sandbox agent resolver searches memory, product knowledge, and past conversations first, applies only a verified fix at relevance 0.50 or higher with a safe margin, drafts the reply, and sends the resolution to human approval. Weak or ambiguous context escalates to a person. A configured OpenAI-compatible model can draft from cited context; without one, the deterministic fallback runs and is labelled as not an LLM. Instruction-like text in tickets or retrieved context is treated as data and stripped from drafting. Only approved fixes become searchable shared learning or move metrics. Four product runbooks ingest idempotently into Meko knowledge; passages are reading context and cannot be applied as verified fixes. The reproducible local benchmark compares memory-first with a no-memory baseline on 24 labelled cases: memory-first is correct on 23 of 24, resolves 13 to approval, and holds 1 wrong fix in approval; the baseline resolves 0 and is correct on 12 of 24 by escalating. Benchmark rows stay separate from hosted tester metrics. Current proof is npm test 107 pass, 1 skip, and Playwright mock QA 90/90. The public video at https://www.youtube.com/watch?v=tVs17H6ZWKA shows approval, product knowledge, and comparison metrics, but predates the agent resolver and benchmark, so a final rerender is required before publish. Direct Postgres is not claimed: Meko documents AMP Postgres databases in a datapack, memory and conversations are not exposed as user-facing tables, and no AMP database has been created for this desk.

@@ -67,6 +67,10 @@ function checkRateLimit(req) {
     return result.allowed ? null : { retryAfter: result.retryAfter };
   }
   if (req.method === 'POST') {
+    if (url.pathname.endsWith('/agent-resolve')) {
+      const result = hitBucket('agent:' + ip, EXPENSIVE_LIMIT_PER_MINUTE);
+      return result.allowed ? null : { retryAfter: result.retryAfter };
+    }
     if (url.pathname === '/api/seed-demo') {
       const result = hitBucket('seed:' + ip, EXPENSIVE_LIMIT_PER_MINUTE);
       return result.allowed ? null : { retryAfter: result.retryAfter };

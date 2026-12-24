@@ -101,7 +101,7 @@ function clearBusy(key, button, successLabel, success) {
   state.busy[key] = false;
   if (!btn) return;
   const resolvedLocked = state.selectedTicket && state.selectedTicket.status === 'resolved'
-    && ['resolveBtn', 'searchBtn', 'sendReplyBtn', 'saveDraftBtn'].includes(btn.id);
+    && ['resolveBtn', 'searchBtn', 'sendReplyBtn', 'saveDraftBtn', 'agentResolveBtn'].includes(btn.id);
   btn.disabled = !!resolvedLocked;
   if (successLabel) {
     btn.textContent = successLabel;
@@ -110,7 +110,7 @@ function clearBusy(key, button, successLabel, success) {
       btn.textContent = btn.dataset.label || '';
       btn.classList.remove('btn-success', 'btn-error');
       if (state.selectedTicket && state.selectedTicket.status === 'resolved'
-        && ['resolveBtn', 'searchBtn', 'sendReplyBtn', 'saveDraftBtn'].includes(btn.id)) {
+        && ['resolveBtn', 'searchBtn', 'sendReplyBtn', 'saveDraftBtn', 'agentResolveBtn'].includes(btn.id)) {
         btn.disabled = true;
       }
     }, 2000);
@@ -297,6 +297,10 @@ function renderTicketDetail() {
   $('sendReplyBtn').disabled = readOnly || t.status === 'resolved';
   $('saveDraftBtn').disabled = readOnly || t.status === 'resolved';
   $('resolveBtn').disabled = readOnly || t.status === 'resolved';
+  $('agentResolveBtn').disabled = readOnly || t.status === 'resolved';
+  $('agentStatus').textContent = t.scope === 'hosted' ? 'Hosted read-only' : (t.agentRun ? t.agentRun.status : 'Sandbox only');
+  $('agentNote').textContent = t.scope === 'hosted' ? 'Hosted evidence is read-only. Open My sandbox to let the agent resolve your own ticket into human approval.' : 'The agent searches memory, product knowledge, and past conversations first. It applies only a verified fix at relevance 0.50 or higher, drafts the reply, and sends the resolution to human approval. Weak context escalates to a person. When no model is configured on the server, the deterministic fallback runs and is labelled as not an LLM.';
+  $('agentResult').textContent = t.agentRun ? (t.agentRun.status === 'escalated' ? 'Agent escalated to a human. ' + (t.agentRun.reason || '') : 'Agent resolved from memory and sent the fix to human approval. Mode: ' + t.agentRun.mode + (t.agentRun.mode === 'deterministic-fallback' ? ', not an LLM.' : '.')) : '';
   const packetHash = t.resolution && t.resolution.artifactHash;
   $('packetBtn').hidden = !packetHash;
   $('packetBtn').dataset.artifactHash = packetHash || '';
@@ -496,6 +500,10 @@ const TRACE_LABELS = {
   conversation: 'Trace conversation opened',
   'conversation-failed': 'Conversation failed',
   'memory-search': 'Memory search',
+    'agent-started': 'Agent started',
+    'agent-injection-guard': 'Injection guard',
+    'agent-escalated': 'Agent escalated',
+    'agent-resolved': 'Agent resolved',
   'fix-applied': 'Fix applied',
   'weak-match-override': 'Weak match override',
   'approval-pending': 'Approval queue',
@@ -818,6 +826,31 @@ function renderApproval(t) {
   }
 }
 
+
+async function runAgentResolve() {
+  const t = state.selectedTicket;
+  if (!t) return;
+  const btn = $('agentResolveBtn');
+  if (setBusy('agent-resolve', btn, 'Agent working…')) return;
+  try {
+    const data = await api('/api/tickets/' + encodeURIComponent(t.id) + '/agent-resolve', { method: 'POST', body: '{}' });
+    state.selectedTicket = data.ticket;
+    state.metrics = data.metrics || state.metrics;
+    renderTicketDetail();
+    await loadTickets();
+    await loadMetrics();
+    showToast(data.agentRun && data.agentRun.status === 'escalated'
+      ? 'Agent escalated to a human. No weak fix was applied.'
+      : 'Agent resolved the ticket and sent the fix to human approval.');
+    clearBusy('agent-resolve', btn, data.agentRun && data.agentRun.status === 'escalated' ? 'Escalated to human' : 'Sent to approval', true);
+  } catch (err) {
+    $('agentResult').textContent = 'Agent could not finish. ' + err.message + ' ' + (err.recovery || '');
+    $('agentResult').className = 'field-note err';
+    showToast('Agent could not finish. ' + (err.recovery || err.message));
+    clearBusy('agent-resolve', btn, 'Try agent again', false);
+  }
+}
+
 async function reviewApproval(action) {
   const t = state.selectedTicket;
   if (!t) return;
@@ -895,6 +928,24 @@ function renderComparison(data, sandbox) {
   $('comparisonRows').innerHTML = rows.join('');
   const a = sandbox && sandbox.approval ? sandbox.approval : null;
   $('approvalQueueNote').textContent = a ? 'Your sandbox approval queue: ' + a.pending + ' pending, ' + a.approved + ' approved, ' + a.rejected + ' rejected. Only approved fixes are searchable or counted.' : '';
+  const bench = data && data.benchmark ? data.benchmark : null;
+  if (bench) {
+    const mf = bench.memoryFirst;
+    const base = bench.baselineNoMemory;
+    $('benchmarkRows').innerHTML = [
+      ['Labelled cases', bench.cases + ' (' + bench.repeatCases + ' repeat, ' + bench.novelCases + ' novel, ' + bench.injectionCases + ' injection)'],
+      ['Memory-first correct', mf.correct + ' of ' + mf.cases + ' (' + Math.round(mf.accuracy * 100) + '%)'],
+      ['No-memory baseline correct', base.correct + ' of ' + base.cases + ' (' + Math.round(base.accuracy * 100) + '%)'],
+      ['Memory-first resolved to approval', String(mf.resolvedPendingApproval)],
+      ['Baseline resolved to approval', String(base.resolvedPendingApproval)],
+      ['Wrong fixes held by approval', mf.wrongFixes + ' (' + Math.round(mf.wrongFixRate * 100) + '%)'],
+      ['Average steps, memory-first / baseline', mf.avgSteps + ' / ' + base.avgSteps],
+      ['Average retrieved context tokens', String(mf.avgRetrievedContextTokens)],
+      ['Answer consistency on repeat cases', mf.avgConsistency === null ? 'n/a' : String(mf.avgConsistency) + ' (' + mf.consistencyMeasured + ' measured)'],
+    ].map(([name, value]) => '<div class="metric-row"><span class="metric-name">' + escapeHtml(name) + '</span><span class="metric-value">' + escapeHtml(value) + '</span></div>').join('');
+    $('benchmarkNote').textContent = bench.corpus.retrieval + ' ' + bench.corpus.gate + ' ' + bench.corpus.tokens + ' ' + bench.corpus.runtime + ' ' + bench.corpus.separation;
+  }
+  $('agentPostgresNote').textContent = data && data.agent ? 'Agent resolver: ' + data.agent.gate + ' ' + data.agent.fallback + ' Model configured on this server: ' + (data.agent.modelConfigured ? 'yes' : 'no') + '. Direct Postgres: ' + (data.postgres ? data.postgres.note : '') : '';
   $('knowledgeNote').textContent = data && data.knowledge ? 'Product knowledge: ' + data.knowledge.productDocumentsInRepo + ' runbook documents in the repo. ' + data.knowledge.ingestion + ' Passages are labelled in search and cannot be applied as verified fixes.' : '';
 }
 
@@ -1150,6 +1201,7 @@ $('searchBtn').addEventListener('click', runSearch);
 $('saveDraftBtn').addEventListener('click', saveDraft);
 $('sendReplyBtn').addEventListener('click', sendReply);
 $('resolveBtn').addEventListener('click', resolveTicket);
+$('agentResolveBtn').addEventListener('click', runAgentResolve);
 $('approveBtn').addEventListener('click', () => reviewApproval('approve'));
 $('editApproveBtn').addEventListener('click', () => reviewApproval('edit-approve'));
 $('rejectBtn').addEventListener('click', () => reviewApproval('reject'));

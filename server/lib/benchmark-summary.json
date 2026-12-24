@@ -1,0 +1,44 @@
+{
+  "benchmark": "already-solved memory-first versus no-memory baseline",
+  "corpus": {
+    "storedResolutions": 12,
+    "productKnowledgeDocuments": 4,
+    "retrieval": "Local token Dice over issue text for seed resolutions and full text for product runbooks. This is a reproducible local benchmark, not a live Meko search.",
+    "gate": "Verified fixes apply only at relevance 0.50 or higher. Product knowledge and conversations are reading context only.",
+    "tokens": "Retrieved context tokens are estimated from retrieved text at four characters per token. No model usage is claimed.",
+    "runtime": "Measured local runtime per case with performance.now(). Human handle minutes are not simulated.",
+    "separation": "Benchmark rows are separate from hosted tester metrics and never move them."
+  },
+  "cases": 24,
+  "repeatCases": 12,
+  "novelCases": 10,
+  "injectionCases": 2,
+  "memoryFirst": {
+    "cases": 24,
+    "resolvedPendingApproval": 13,
+    "escalated": 11,
+    "correct": 23,
+    "accuracy": 0.958,
+    "wrongFixes": 1,
+    "wrongFixRate": 0.042,
+    "avgSteps": 5.083,
+    "avgRuntimeMs": 0.987,
+    "avgRetrievedContextTokens": 1352.375,
+    "avgConsistency": 1,
+    "consistencyMeasured": 12
+  },
+  "baselineNoMemory": {
+    "cases": 24,
+    "resolvedPendingApproval": 0,
+    "escalated": 24,
+    "correct": 12,
+    "accuracy": 0.5,
+    "wrongFixes": 0,
+    "wrongFixRate": 0,
+    "avgSteps": 3,
+    "avgRuntimeMs": 0.002,
+    "avgRetrievedContextTokens": 0,
+    "avgConsistency": null,
+    "consistencyMeasured": 0
+  }
+}

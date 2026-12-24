@@ -19,6 +19,8 @@ const { checkRateLimit, getHeader } = require('./lib/rate-limit');
 const { SEED_TICKETS, buildMemoryText } = require('./lib/seed-data');
 const { buildDecisionPacket, parseDecisionPacket } = require('./lib/decision-packet');
 const { sandboxContext, ticketScope, ownsSandboxTicket, sessionScope } = require('./lib/sandbox');
+const { buildAgentResolution, modelConfig } = require('./lib/agent-resolver');
+const BENCHMARK_SUMMARY = require('./lib/benchmark-summary.json');
 
 // --- Config -----------------------------------------------------------------
 // Load a local .env file when present (plain KEY=VALUE lines). The real key
@@ -702,7 +704,7 @@ async function handleSearchTicket(id, context, req) {
     mode: searchMode,
     queryContextTokens: estimateContextTokens(query),
     retrievedContextTokens: ticket.matches.reduce((sum, m) => sum + estimateContextTokens(m.text), 0),
-    method: 'Estimated from retrieved text at four characters per token. No LLM call is made by the desk.',
+    method: 'Estimated from retrieved text at four characters per token. Model usage is reported only when a configured model actually runs.',
     sources: {
       memory: memoryMatches.length,
       sharedKnowledgeFixes: (knowledge || []).length,
@@ -1145,6 +1147,71 @@ async function handleApproval(id, body, context, req) {
   return { ticket: publicTicket(ticket), metrics: computeMetrics(sessions) };
 }
 
+
+// Agent resolver, sandbox judge path only. The agent searches first,
+// respects the weak-match gate, drafts from cited context, sends the
+// sandbox reply, and resolves into the human approval queue. Weak or
+// missing context escalates instead of inventing a fix. Hosted evidence
+// can never be worked by this endpoint.
+async function handleAgentResolve(id, context, req) {
+  const ticket = await getAccessibleTicket(id, context, req, true);
+  if (ticketScope(ticket) !== 'sandbox') {
+    throw httpError(403, 'SANDBOX_ONLY', 'The agent resolver runs only in your sandbox session.', 'Open My sandbox and create or pick your own ticket.');
+  }
+  if (ticket.status === 'resolved') {
+    throw httpError(400, 'ALREADY_RESOLVED', 'This ticket is already resolved.', 'Open a new ticket for a new issue.');
+  }
+  traceStep(ticket, 'agent-started', 'Agent resolver started. It will search memory, product knowledge, and past conversations before acting, and it will not apply a weak match.');
+  await ticketStore().saveTicket(ticket);
+  const searched = await handleSearchTicket(id, context, req);
+  const current = await getAccessibleTicket(id, context, req, true);
+  const built = await buildAgentResolution({ ticket: current, matches: searched.matches });
+  if (built.strippedInstructionLines > 0) {
+    traceStep(current, 'agent-injection-guard', 'Instruction-like text inside the ticket or retrieved context was treated as data and stripped from drafting (' + built.strippedInstructionLines + ' line' + (built.strippedInstructionLines === 1 ? '' : 's') + '). It did not change the gate, approval, or source rules.');
+  }
+  if (built.decision.action !== 'resolve-from-memory') {
+    current.draftReply = built.draftReply;
+    current.agentRun = {
+      status: 'escalated',
+      mode: built.mode,
+      model: null,
+      reason: built.decision.reason,
+      strippedInstructionLines: built.strippedInstructionLines,
+      at: nowIso(),
+    };
+    traceStep(current, 'agent-escalated', 'Agent escalated to a human. ' + built.decision.reason + ' A holding reply was drafted; no fix was applied and nothing entered shared learning.');
+    await ticketStore().saveTicket(current);
+    return { ticket: publicTicket(current), agentRun: current.agentRun, matches: searched.matches };
+  }
+  const match = built.decision.match;
+  await handleApply(id, { memoryId: match.memoryId }, context, req);
+  const applied = await getAccessibleTicket(id, context, req, true);
+  applied.draftReply = built.draftReply;
+  applied.agentRun = {
+    status: 'resolved-pending-approval',
+    mode: built.mode,
+    model: built.model,
+    usage: built.usage,
+    fallbackReason: built.fallbackReason || null,
+    appliedMemoryId: match.memoryId,
+    appliedScore: match.score,
+    strippedInstructionLines: built.strippedInstructionLines,
+    at: nowIso(),
+  };
+  traceStep(applied, 'agent-resolved', built.mode === 'model'
+    ? 'Agent resolved this ticket from cited verified context using the configured model, then sent the fix to human approval. It is not shared learning yet.'
+    : 'Agent resolved this ticket with the deterministic resolver because no model is configured on this server. That fallback is not an LLM. The fix was sent to human approval and is not shared learning yet.', match.memoryId);
+  await ticketStore().saveTicket(applied);
+  await handleSendReply(id, context, req);
+  const resolved = await handleResolve(id, {
+    diagnosis: built.resolution.diagnosis,
+    fix: built.resolution.fix,
+    verification: built.resolution.verification,
+    outcome: built.resolution.outcome,
+  }, context, req);
+  return { ...resolved, agentRun: applied.agentRun, matches: searched.matches };
+}
+
 // Operator-only bridge from a verified sandbox resolution to hosted
 // evidence. This is how a genuine tester result enters shared memory
 // and hosted metrics without letting every visitor write there.
@@ -1433,6 +1500,18 @@ async function handleMetrics(scope, context) {
       productDocumentsInRepo: 4,
       ingestion: 'Idempotent script: scripts/ingest-knowledge.js. Search labels product knowledge separately from verified fixes.',
     },
+    agent: {
+      sandboxResolver: true,
+      modelConfigured: Boolean(modelConfig()),
+      fallback: 'Deterministic resolver, labelled as not an LLM, when no model is configured or model output fails validation.',
+      gate: 'Verified fixes only at relevance 0.50 or higher with a safe margin. Weak context escalates to a human.',
+    },
+    benchmark: BENCHMARK_SUMMARY,
+    postgres: {
+      directAccess: 'Meko documents AMP Postgres databases inside a datapack. Conversation history and memory are not exposed as user-facing tables.',
+      usedHere: false,
+      note: 'No AMP database has been created for this desk, so direct Postgres is not claimed. Creating one needs an owner action, a one-time password, and an allow-listed endpoint.',
+    },
     memories: wantedScope === 'hosted' ? mekoCounts : null,
     mekoError: wantedScope === 'hosted' ? mekoError : null,
   };
@@ -1526,6 +1605,7 @@ async function handleRequest(req, res) {
     if (req.method === 'POST' && parts[1] === 'tickets' && parts[3] === 'draft') return sendJson(res, 200, await handleDraft(parts[2], await readBody(req), context, req));
     if (req.method === 'POST' && parts[1] === 'tickets' && parts[3] === 'send-reply') return sendJson(res, 200, await withTicketAction(parts[2], 'send-reply', () => handleSendReply(parts[2], context, req)));
     if (req.method === 'POST' && parts[1] === 'tickets' && parts[3] === 'resolve') { const body = await readBody(req); return sendJson(res, 200, await withTicketAction(parts[2], 'resolve', () => handleResolve(parts[2], body, context, req))); }
+    if (req.method === 'POST' && parts[1] === 'tickets' && parts[3] === 'agent-resolve') { await readBody(req); return sendJson(res, 200, await withTicketAction(parts[2], 'agent-resolve', () => handleAgentResolve(parts[2], context, req))); }
     if (req.method === 'POST' && parts[1] === 'tickets' && parts[3] === 'approval') { const body = await readBody(req); return sendJson(res, 200, await withTicketAction(parts[2], 'approval', () => handleApproval(parts[2], body, context, req))); }
     if (req.method === 'POST' && parts[1] === 'tickets' && parts[3] === 'promote') return sendJson(res, 200, await handlePromote(parts[2], req));
     if (req.method === 'POST' && parts[1] === 'tickets' && parts[3] === 'promote-evidence') return sendJson(res, 200, await handlePromoteEvidence(parts[2], req));

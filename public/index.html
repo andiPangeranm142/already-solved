@@ -26,7 +26,7 @@
   <div class="hero-band">
     <p class="hero-kicker">Memory-first support desk</p>
     <p class="hero-headline">The fix is already<br>in the building.</p>
-    <p class="hero-sub">Approved resolutions become shared memory with a full decision trace. Your sandbox session can recall them, review its own fixes in the approval queue, and leave hosted proof untouched.</p>
+    <p class="hero-sub">Approved resolutions become shared memory with a full decision trace. In your sandbox, the agent resolver searches first, applies only a verified fix, and sends its work to human approval while hosted proof stays untouched.</p>
     <div class="hero-ticker" aria-hidden="true"><span>Recall the fix</span><span>Show the trace</span><span>Flag weak matches</span><span>Store it back</span><span>Recall the fix</span><span>Show the trace</span><span>Flag weak matches</span><span>Store it back</span></div>
   </div>
   <nav class="main-menu" id="mainMenu" aria-label="Main menu" hidden>
@@ -86,6 +86,18 @@
           <p class="scope-banner" id="ticketScopeBanner"></p>
           <p class="ticket-desc" id="ticketDesc"></p>
           <p class="ticket-stamp" id="ticketStamp" hidden>Solved from memory</p>
+
+          <section class="agent-run" aria-labelledby="agentHeading">
+            <div class="section-head">
+              <h3 id="agentHeading">Agent resolver</h3>
+              <span class="status-pill" id="agentStatus">Sandbox only</span>
+            </div>
+            <p class="section-note" id="agentNote">The agent searches memory, product knowledge, and past conversations first. It applies only a verified fix at relevance 0.50 or higher, drafts the reply, and sends the resolution to human approval. Weak context escalates to a person. When no model is configured on the server, the deterministic fallback runs and is labelled as not an LLM.</p>
+            <div class="btn-row">
+              <button class="btn btn-primary" id="agentResolveBtn" type="button">Let the agent resolve</button>
+            </div>
+            <p class="field-note" id="agentResult" role="status"></p>
+          </section>
 
           <section class="matches" aria-labelledby="matchesHeading">
             <div class="section-head">
@@ -211,10 +223,16 @@
       </section>
       <section class="comparison-proof" aria-labelledby="comparisonHeading">
         <h3 id="comparisonHeading">First-time versus repeat, measured</h3>
-        <p class="dashboard-note" id="comparisonNote">Steps count recorded decision trace steps. Context tokens are estimated from retrieved text at four characters per token; the desk makes no LLM call, so this is not model usage. Consistency compares the applied fix with the approved resolution fix. Older hosted sessions without these fields show n/a, never an invented value.</p>
+        <p class="dashboard-note" id="comparisonNote">Steps count recorded decision trace steps. Context tokens are estimated from retrieved text at four characters per token; model usage is reported only when a configured model actually runs. Consistency compares the applied fix with the approved resolution fix. Older hosted sessions without these fields show n/a, never an invented value.</p>
         <div class="metric-rows" id="comparisonRows"></div>
         <p class="dashboard-note" id="approvalQueueNote"></p>
         <p class="dashboard-note" id="knowledgeNote"></p>
+      </section>
+      <section class="comparison-proof" aria-labelledby="benchmarkHeading">
+        <h3 id="benchmarkHeading">Benchmark against a no-memory baseline</h3>
+        <p class="dashboard-note" id="benchmarkNote">Reproducible local benchmark, separate from hosted tester metrics. Raw rows and method are stored with the project.</p>
+        <div class="metric-rows" id="benchmarkRows"></div>
+        <p class="dashboard-note" id="agentPostgresNote"></p>
       </section>
       <p class="dashboard-note">Learning is measured, not guessed: each proven reuse adds 0.03 to a fix rank, capped at 0.09. A fix set aside in a conflict loses 0.04, capped at 0.08. Relevance stays visible beside the adjusted rank.</p>
       <p class="dashboard-note" id="memoryCountNote"></p>

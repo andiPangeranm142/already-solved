@@ -14,7 +14,8 @@
     "seed": "node scripts/seed-meko.js",
     "start": "node server/index.js",
     "test": "node --test tests/*.test.js",
-    "qa:live": "node qa/playwright-e2e.js"
+    "qa:live": "node qa/playwright-e2e.js",
+    "benchmark": "node scripts/benchmark.js --write docs/benchmark-results.json"
   },
   "type": "commonjs",
   "version": "0.1.0",

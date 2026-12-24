@@ -1,7 +1,7 @@
 # Conflict detection, already-solved
 
 
-> Current status note: current verification is npm test 98 pass, 0 fail, 1 skip, plus Playwright mock QA 85/85. Detection considers five shown stored resolutions after filtering auto-notes from a wider candidate set.
+> Current status note: current verification is npm test 107 pass, 0 fail, 1 skip, plus Playwright mock QA 90/90. Detection considers five shown stored resolutions after filtering auto-notes from a wider candidate set.
 Added 6 Dec 2026 (push 9.5, step 3). Two agents share one datapack, so
 two agents can store different fixes for the same issue. The desk used
 to silently take the highest relevance score. Now it surfaces the
@@ -185,8 +185,8 @@ exists to prevent.
 
 ## Verification
 
-- Current suite: `npm test` 98 pass, 0 fail, 1 skip, including conflict rule, grouping, relevance gate, mock flow, dismiss flow, endpoint validation, and frontend marker tests.
-- Playwright mock QA (`npm run qa`): 85/85, including the ticket detail surface where the conflict panel renders. The conflict flow itself is also mock-tested in the unit suite.
+- Current suite: `npm test` 107 pass, 0 fail, 1 skip, including conflict rule, grouping, relevance gate, mock flow, dismiss flow, endpoint validation, and frontend marker tests.
+- Playwright mock QA (`npm run qa`): 90/90, including the ticket detail surface where the conflict panel renders. The conflict flow itself is also mock-tested in the unit suite.
 - Live proof: [scripts/live-conflict-e2e.sh](../scripts/live-conflict-e2e.sh)
   (curl-based): Raka and Maya store disagreeing fixes for one fresh
   issue, a third ticket's search surfaces one conflict group, picking
