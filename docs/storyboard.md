@@ -1,10 +1,10 @@
 # Demo video storyboard, already-solved
 
-Status: final rerender storyboard. The public video at
-https://www.youtube.com/watch?v=tVs17H6ZWKA runs 2 minutes 59 seconds
-and shows approval, product knowledge, and comparison metrics. It
-predates the agent resolver and benchmark, so this storyboard replaces
-it before publish.
+Status: published demo storyboard. The public video at
+https://www.youtube.com/watch?v=YhAnc5_Qb_o runs 3 minutes 13 seconds
+and shows the agent resolver, human approval, labelled product
+knowledge, the benchmark panel, sandbox, and decision packet
+artifacts.
 
 Runtime target: under 4 minutes, under the 5-minute limit. Capture the real
 hosted desk at 1920x1080. No static mockups. Product fills the frame.
@@ -99,4 +99,4 @@ frame at phone size.
 
 Published state: the public video shows the final recorded state, 3 resolved tickets, 1 from memory and 2 fresh, 33% reuse, and 6.8 minutes saved, with per-session sandbox and decision packet artifacts. Current proof is npm test 107 pass with 1 skip and Playwright mock QA 90/90. Hosted decision packets start at 0 because the recorded tester resolutions predate packets.
 
-Current package note: the sandbox agent resolver searches memory, product knowledge, and past conversations first, applies only a verified fix at relevance 0.50 or higher with a safe margin, drafts the reply, and sends the resolution to human approval. Weak or ambiguous context escalates to a person. A configured OpenAI-compatible model can draft from cited context; without one, the deterministic fallback runs and is labelled as not an LLM. Instruction-like text in tickets or retrieved context is treated as data and stripped from drafting. Only approved fixes become searchable shared learning or move metrics. Four product runbooks ingest idempotently into Meko knowledge; passages are reading context and cannot be applied as verified fixes. The reproducible local benchmark compares memory-first with a no-memory baseline on 24 labelled cases: memory-first is correct on 23 of 24, resolves 13 to approval, and holds 1 wrong fix in approval; the baseline resolves 0 and is correct on 12 of 24 by escalating. Benchmark rows stay separate from hosted tester metrics. Current proof is npm test 107 pass, 1 skip, and Playwright mock QA 90/90. The public video at https://www.youtube.com/watch?v=tVs17H6ZWKA shows approval, product knowledge, and comparison metrics, but predates the agent resolver and benchmark, so a final rerender is required before publish. Direct Postgres is not claimed: Meko documents AMP Postgres databases in a datapack, memory and conversations are not exposed as user-facing tables, and no AMP database has been created for this desk.
+Current package note: the sandbox agent resolver searches memory, product knowledge, and past conversations first, applies only a verified fix at relevance 0.50 or higher with a safe margin, drafts the reply, and sends the resolution to human approval. Weak or ambiguous context escalates to a person. A configured OpenAI-compatible model can draft from cited context; without one, the deterministic fallback runs and is labelled as not an LLM. Instruction-like text in tickets or retrieved context is treated as data and stripped from drafting. Only approved fixes become searchable shared learning or move metrics. Four product runbooks ingest idempotently into Meko knowledge; passages are reading context and cannot be applied as verified fixes. The reproducible local benchmark compares memory-first with a no-memory baseline on 24 labelled cases: memory-first is correct on 23 of 24, resolves 13 to approval, and holds 1 wrong fix in approval; the baseline resolves 0 and is correct on 12 of 24 by escalating. Benchmark rows stay separate from hosted tester metrics. Current proof is npm test 107 pass, 1 skip, and Playwright mock QA 90/90. The public video at https://www.youtube.com/watch?v=YhAnc5_Qb_o runs 3 minutes 13 seconds and shows the agent resolver, human approval, labelled product knowledge, benchmark panel, sandbox, and decision packet artifacts. Direct Postgres is not claimed: Meko documents AMP Postgres databases in a datapack, memory and conversations are not exposed as user-facing tables, and no AMP database has been created for this desk.

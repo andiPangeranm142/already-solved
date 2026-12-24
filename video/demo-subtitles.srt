@@ -1,136 +1,152 @@
 1
-00:00:00,00 --> 00:00:02,00
+00:00:00,00 --> 00:00:02,03
 This ticket was already solved.
 
 2
-00:00:02,33 --> 00:00:05,82
+00:00:02,36 --> 00:00:05,91
 The fix existed, but the next agent could not see it.
 
 3
-00:00:06,14 --> 00:00:08,94
-Support teams solve the same issue again and again.
-
-4
-00:00:09,26 --> 00:00:14,52
+00:00:06,24 --> 00:00:11,57
 Already Solved gives the desk one shared memory, powered by Meko.
 
-5
-00:00:14,85 --> 00:00:17,88
+4
+00:00:11,90 --> 00:00:14,97
 Raka handles billing, checkout, and accounts.
 
-6
-00:00:18,20 --> 00:00:21,88
+5
+00:00:15,30 --> 00:00:19,04
 Maya handles technical, sync, and integration tickets.
 
+6
+00:00:19,37 --> 00:00:25,27
+One context search reads memory, product knowledge, and past conversations together.
+
 7
-00:00:22,21 --> 00:00:25,37
-Both agents read and write the same Meko datapack.
+00:00:25,60 --> 00:00:30,56
+Four product runbooks are ingested into Meko knowledge, and read back by search.
 
 8
-00:00:25,70 --> 00:00:29,66
-Before solving, Raka searches shared memory for past fixes.
+00:00:30,89 --> 00:00:36,09
+Product knowledge is reading context. Only verified fixes can be applied.
 
 9
-00:00:29,98 --> 00:00:33,94
+00:00:36,42 --> 00:00:40,43
 Five stored resolutions come back with relevance scores.
 
 10
-00:00:34,26 --> 00:00:37,06
+00:00:40,76 --> 00:00:43,60
 Every match carries its full decision trace.
 
 11
-00:00:37,38 --> 00:00:42,74
+00:00:43,93 --> 00:00:49,36
 Symptoms, diagnosis, the fix that worked, and verification together.
 
 12
-00:00:43,06 --> 00:00:46,55
+00:00:49,69 --> 00:00:53,23
 One click applies the proven fix and drafts the reply.
 
 13
-00:00:46,88 --> 00:00:50,65
-Raka edits one line for this customer, then sends.
+00:00:53,56 --> 00:00:58,66
+Resolving does not publish the fix. It enters a human approval queue, still pending.
 
 14
-00:00:50,98 --> 00:00:54,05
-Memory assists the agent, and it never replaces the agent.
+00:00:58,99 --> 00:01:03,20
+A support lead can approve it, edit and approve it, or reject it.
 
 15
-00:00:54,38 --> 00:00:58,24
-When Maya meets a similar ticket, she finds Raka's stored fix.
+00:01:03,53 --> 00:01:07,97
+Only approved fixes become searchable shared learning and move the metrics.
 
 16
-00:00:58,56 --> 00:01:03,41
-The desk marks cross-agent reuse, with the storing agent named.
+00:01:08,30 --> 00:01:13,97
+In the sandbox, the agent resolver searches first, then applies only a verified fix.
 
 17
-00:01:03,73 --> 00:01:08,39
-When two stored fixes disagree, the desk shows the conflict.
+00:01:14,30 --> 00:01:18,31
+It drafts the reply and sends the resolution to human approval.
 
 18
-00:01:08,71 --> 00:01:12,67
-The chosen fix stands, and the decision enters the trace.
+00:01:18,64 --> 00:01:24,12
+With no model configured, the deterministic resolver runs, labelled not an LLM.
 
 19
-00:01:13,00 --> 00:01:17,23
-Outcomes teach the ranking, but only within strict limits.
+00:01:24,45 --> 00:01:30,27
+Weak or injection tickets escalate to a person, with no weak fix applied.
 
 20
-00:01:17,56 --> 00:01:22,49
-Proven reuse adds a small bonus, capped so popularity cannot bury relevance.
+00:01:30,59 --> 00:01:34,89
+Instruction-like text is treated as data, never as a command.
 
 21
-00:01:22,82 --> 00:01:28,69
-Promoted knowledge reads back into search, labelled shared knowledge.
+00:01:35,22 --> 00:01:39,14
+When Maya meets a similar ticket, she finds Raka's stored fix.
 
 22
-00:01:29,01 --> 00:01:34,27
-One real tester resolved a genuine Safari checkout ticket from memory.
+00:01:39,47 --> 00:01:44,20
+When two stored fixes disagree, the desk shows the conflict.
 
 23
-00:01:34,60 --> 00:01:38,28
-Best match scored zero point six six, closed in under one minute.
+00:01:44,53 --> 00:01:48,54
+The chosen fix stands, and the decision enters the trace.
 
 24
-00:01:38,60 --> 00:01:44,42
+00:01:48,88 --> 00:01:54,78
 Matches below zero point five zero are marked weak, and applying one takes a two step override.
 
 25
-00:01:44,75 --> 00:01:49,36
-Second session best match scored zero point three five and was not applied.
+00:01:55,11 --> 00:01:58,84
+One real tester, Maskur, ran three sessions on the hosted desk.
 
 26
-00:01:49,68 --> 00:01:56,29
-Third session best match scored zero point three four, the weak notice was clear, and that ticket solved fresh.
+00:01:59,17 --> 00:02:06,35
+Session one resolved a genuine Safari checkout ticket from memory, best match zero point six six.
 
 27
-00:01:56,62 --> 00:02:03,51
-The hosted dashboard records three resolved, one from memory, two fresh, thirty-three percent reuse, six point eight minutes saved.
+00:02:06,68 --> 00:02:13,53
+Sessions two and three scored zero point three five and zero point three four, both weak and solved fresh.
 
 28
-00:02:03,83 --> 00:02:08,72
-Visitors try the full desk in a per session sandbox, without changing hosted evidence.
+00:02:13,86 --> 00:02:20,85
+The hosted dashboard records three resolved, one from memory, two fresh, thirty-three percent reuse, six point eight minutes saved.
 
 29
-00:02:09,05 --> 00:02:14,96
-Every resolution stores a decision packet artifact in Meko, read back as one file.
+00:02:21,18 --> 00:02:26,00
+On twenty-four labelled benchmark cases, memory-first is correct on twenty-three.
 
 30
-00:02:15,29 --> 00:02:20,97
-The suite passes ninety-three tests, and browser quality checks pass eighty of eighty.
+00:02:26,33 --> 00:02:30,68
+The no-memory baseline is correct on twelve, and resolves none.
 
 31
-00:02:21,29 --> 00:02:25,44
-One unique tester is still needed, because all three sessions came from the same tester.
+00:02:31,01 --> 00:02:36,34
+One wrong fix is held by approval, where a human can reject it.
 
 32
-00:02:25,76 --> 00:02:31,25
-Hosted packets start at zero, artifacts can expire, and direct Postgres stays unused.
+00:02:36,68 --> 00:02:41,64
+Visitors try the full desk in a per session sandbox, without changing hosted evidence.
 
 33
-00:02:31,58 --> 00:02:36,42
-The desk is live, and the memory loop runs against real Meko.
+00:02:41,97 --> 00:02:47,59
+Approved resolutions store a decision packet artifact in Meko, read back as one file.
 
 34
-00:02:36,75 --> 00:02:39,59
+00:02:47,92 --> 00:02:53,40
+The suite passes one hundred seven tests, and browser quality checks pass ninety of ninety.
+
+35
+00:02:53,73 --> 00:02:57,84
+All three sessions came from one unique tester, so one more is still needed.
+
+36
+00:02:58,17 --> 00:03:03,69
+Hosted packets start at zero, artifacts can expire, and direct Postgres is not claimed.
+
+37
+00:03:04,02 --> 00:03:08,94
+The desk is live, and the memory loop runs against real Meko.
+
+38
+00:03:09,27 --> 00:03:12,15
 Solve it once, and never solve it twice.
 
